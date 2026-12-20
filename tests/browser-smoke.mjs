@@ -94,6 +94,13 @@ try{
   await evaluate("document.querySelector('[data-panel=achievements]').click()");
   assert.equal(await evaluate("document.querySelector('#achievements-screen').classList.contains('visible')"),true);
   await evaluate("document.querySelector('#achievements-screen [data-close]').click()");
+  await evaluate("document.querySelector('[data-panel=news]').click()");
+  assert.equal(await evaluate("document.querySelector('#news-screen').classList.contains('visible')"),true);
+  assert.equal(await evaluate("document.querySelector('#news-screen .news-card h3').textContent"),'Prima Versione');
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape'});
+  assert.equal(await evaluate("document.querySelector('#home').classList.contains('visible')"),true);
+  await evaluate("document.querySelector('[data-panel=news]').click();document.querySelector('#news-screen [data-close]').click()");
   await delay(1000);
   assert.equal(await evaluate('window.__launchNoiseStarts'),0,'Nessun cannone nel menu');
   await clickElement('#play-button');

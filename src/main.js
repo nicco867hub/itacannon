@@ -8,7 +8,7 @@ const $=id=>document.getElementById(id);
 const game=new GameModel(),audio=new AudioManager(),achievements=new AchievementManager();
 const world=new WorldView($('scene'));
 let screen='home',lastState=game.state,toastTimer=0,spaceLock=false,launching=false;
-const screens={home:$('home'),achievements:$('achievements-screen'),characters:$('character-screen'),settings:$('settings-screen'),credits:$('credits-screen'),loading:$('loading-screen'),pause:$('pause-screen'),over:$('end-screen')};
+const screens={home:$('home'),achievements:$('achievements-screen'),news:$('news-screen'),characters:$('character-screen'),settings:$('settings-screen'),credits:$('credits-screen'),loading:$('loading-screen'),pause:$('pause-screen'),over:$('end-screen')};
 function element(tag,className='',text=''){
   const node=document.createElement(tag);
   if(className)node.className=className;
@@ -190,7 +190,7 @@ function actOnKey(event){
     if(event.target instanceof Element&&event.target.closest('button,a,input,select,textarea,[contenteditable]'))return;
     event.preventDefault();if(spaceLock)return;spaceLock=true;doAction(event);
   }
-  if(event.code==='Escape'){event.preventDefault();if(screen==='playing'||screen==='pause')togglePause();else if(['characters','settings','credits','achievements'].includes(screen))showScreen('home');}
+  if(event.code==='Escape'){event.preventDefault();if(screen==='playing'||screen==='pause')togglePause();else if(['characters','settings','credits','achievements','news'].includes(screen))showScreen('home');}
   if(event.code==='KeyR'&&screen==='over'&&game.state==='over')startGame();
 }
 window.addEventListener('pointerdown',()=>audio.recoverPlayback());
