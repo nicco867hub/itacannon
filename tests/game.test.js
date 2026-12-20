@@ -11,17 +11,16 @@ function pickupStep(type,position,velocity=0){
 }
 
 for(const [type,state] of [['burger','eating'],['poop','poop'],['lemon','lemonScene']]){
-  test(type+' requires a close pickup',()=>{
-    const center=pickupStep(type,{});
-    assert.equal(center.used,true);assert.equal(center.state,state);
-    for(const position of [{x:.85},{z:.8},{y:1.55}]){
+  test(type+' activates at the restored pickup radius',()=>{
+    for(const position of [{},{x:.85},{z:.1}]){
+      const hit=pickupStep(type,position);
+      assert.equal(hit.used,true);assert.equal(hit.state,state);
+      assert.ok(hit.events.some(event=>event.type==='item'&&event.item===type));
+    }
+    for(const position of [{x:1.6},{z:-.8},{y:2.4}]){
       const miss=pickupStep(type,position);
       assert.equal(miss.used,false);assert.equal(miss.state,'flight');assert.deepEqual(miss.events,[]);
     }
-  });
-  test(type+' detects a fast crossing through the center',()=>{
-    assert.equal(pickupStep(type,{x:-1.1},270).used,true);
-    assert.equal(pickupStep(type,{x:-1.1,z:.8},270).used,false);
   });
 }
 

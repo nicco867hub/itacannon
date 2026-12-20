@@ -6,21 +6,6 @@ export const BURGER_BITE_PHASES=[.28,.53,.78];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const randomBetween=(min,max)=>min+Math.random()*(max-min);
 const ITEM_TYPES=['burger','spring','poop','disco','lemon'];
-const PRECISE_PICKUPS={
-  burger:{y:.65,xRadius:.68,yRadius:.62,zRadius:.62},
-  poop:{y:.67,xRadius:.62,yRadius:.66,zRadius:.58},
-  lemon:{y:.54,xRadius:.48,yRadius:.45,zRadius:.43}
-};
-// Ground items are drawn slightly in front of the player's lane for visibility.
-const ITEM_RENDER_DEPTH_OFFSET=.65;
-function hitsPrecisePickup(start,player,item,bounds){
-  // Test the movement segment so fast launches cannot skip a small pickup.
-  const ax=(start.x-item.x)/bounds.xRadius,ay=(start.y-bounds.y)/bounds.yRadius,az=(start.z-(item.z-ITEM_RENDER_DEPTH_OFFSET))/bounds.zRadius;
-  const dx=(player.x-start.x)/bounds.xRadius,dy=(player.y-start.y)/bounds.yRadius,dz=(player.z-start.z)/bounds.zRadius;
-  const length=dx*dx+dy*dy+dz*dz;
-  const t=length?clamp(-(ax*dx+ay*dy+az*dz)/length,0,1):0;
-  return (ax+t*dx)**2+(ay+t*dy)**2+(az+t*dz)**2<=1;
-}
 const MAX_FLAPS_PER_LAUNCH=8;
 const FLAP_COST=100/MAX_FLAPS_PER_LAUNCH;
 const FLAP_REGEN_SECONDS=4;
@@ -147,7 +132,6 @@ export class GameModel {
   }
   integrate(dt) {
     const p=this.player; this.elapsed+=dt;
-    const previousPosition={x:p.x,y:p.y,z:p.z};
     const zone=ZONES.reduce((prev,z)=>p.x>=z.start?z:prev,ZONES[0]);
     const wind=Math.sin(p.x*.018+this.elapsed*.7)*.34;
     p.vx+=wind*dt; p.vy-=9.6*dt;
@@ -178,10 +162,9 @@ export class GameModel {
     for(const item of this.items){
       if(item.used)continue;
       const dx=p.x-item.x,dy=p.y-item.y;
-      const bounds=PRECISE_PICKUPS[item.type];
-      const hit=bounds?hitsPrecisePickup(previousPosition,p,item,bounds):
-        Math.abs(p.z-item.z)<1.35&&Math.hypot(dx,dy)<(item.type==='lion'?1.75:1.55)&&p.y<2.5;
-      if(hit){
+      const pickupRadius=item.type==='lemon' ? .95 : item.type==='lion'?1.75:['burger','poop'].includes(item.type)?1.35:1.55;
+      const depthRadius=item.type==='lemon' ? .85 : 1.35;
+      if(Math.abs(p.z-item.z)<depthRadius&&Math.hypot(dx,dy)<pickupRadius&&p.y<2.5){
         item.used=true;item.hitAtTotal=this.totalTime;
         if(item.type!=='disco')this.stopDiscoEffect('collision');
         if(item.type!=='lion')this.stopLionMusic('collision');
