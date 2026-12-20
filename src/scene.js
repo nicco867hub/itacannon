@@ -87,6 +87,44 @@ function makeAcacia(x,height,variant=0){
   const highlight=mesh(new THREE.SphereGeometry(1,20,10),mat('#969659',.98),-.28,canopyY+.48,0);highlight.scale.set(1.92,.17,.72);tree.add(highlight);
   return tree;
 }
+function treeBranch(root,start,end,baseRadius,tipRadius,material){
+  const direction=end.clone().sub(start),branch=mesh(new THREE.CylinderGeometry(tipRadius,baseRadius,direction.length(),8),material);
+  branch.position.copy(start).add(end).multiplyScalar(.5);
+  branch.quaternion.setFromUnitVectors(v(0,1,0),direction.normalize());root.add(branch);
+}
+function makeBaobab(x,height,variant){
+  const tree=new THREE.Group();tree.position.x=x;
+  const bark=mat(variant%2?'#8a7050':'#927754',.98),leaves=mat(variant%2?'#727747':'#80834e',.97);
+  const trunkHeight=height*.65,points=[[.92,0],[1.08,.07],[1.2,.23],[1.12,.45],[.82,.7],[.52,.9],[.42,1]];
+  const trunkGeo=new THREE.LatheGeometry(points.map(([r,y])=>new THREE.Vector2(r*height/8,y*trunkHeight)),18);
+  const trunk=mesh(trunkGeo,bark);tree.add(trunk);
+  for(let i=0;i<5;i++){
+    const a=i*Math.PI*2/5+variant*.4,dx=Math.cos(a),dz=Math.sin(a)*.56;
+    const start=v(dx*.16,trunkHeight*.79,dz*.16),joint=v(dx*1.25,trunkHeight+height*.09,dz*1.25);
+    const tip=v(dx*(1.85+(i%2)*.3),height*(.88+(i%3)*.035),dz*1.85);
+    treeBranch(tree,start,joint,.24,.14,bark);treeBranch(tree,joint,tip,.14,.065,bark);
+    const crown=mesh(new THREE.SphereGeometry(1,14,9),leaves,tip.x,tip.y,tip.z);
+    crown.scale.set(.85+(i%2)*.22,.39+(i%3)*.07,.71);tree.add(crown);
+  }
+  return tree;
+}
+function makeYoungAcacia(x,height,variant){
+  const tree=new THREE.Group();tree.position.x=x;
+  const bark=mat('#795b3b',.94),leaf=mat(variant%2?'#778549':'#8a8b50',.97);
+  const fork=v(0,height*.55,0);
+  treeBranch(tree,v(0,0,0),fork,.17,.1,bark);
+  for(let i=-1;i<=1;i++){
+    const tip=v(i*height*.25,height*(.87+(i===0 ? .1 : 0)),i*.15);
+    treeBranch(tree,fork,tip,.09,.04,bark);
+    const crown=mesh(new THREE.SphereGeometry(1,14,8),leaf,tip.x,tip.y,tip.z);
+    crown.scale.set(height*.25,.24,height*.19);tree.add(crown);
+  }
+  return tree;
+}
+function treeContactShadow(x,z,rx,rz){
+  const shadow=mesh(new THREE.CircleGeometry(1,24),mat('#463921',1,0,{transparent:true,opacity:.2,depthWrite:false}),x,-.105,z);
+  shadow.rotation.x=-Math.PI/2;shadow.scale.set(rx,rz,1);shadow.castShadow=false;shadow.receiveShadow=false;return shadow;
+}
 function makeSavannaBackdrop(x,variant=0){
   const root=new THREE.Group();root.position.set(x,0,-16);
   const hillColors=['#b18c59','#c19b63','#a98753'],hillBack=mat(hillColors[variant%hillColors.length],1),hillFront=mat(hillColors[(variant+1)%hillColors.length],1);
@@ -96,8 +134,14 @@ function makeSavannaBackdrop(x,variant=0){
   hillBase.scale.set(37,2,2);hillBase.castShadow=false;hillBase.receiveShadow=false;root.add(hillBase);
   root.userData.hillBase=hillBase;
   const mainX=variant%3===0?-7:variant%3===1?4:0,mainHeight=7.4+(variant%4)*.62;
-  const mainTree=makeAcacia(mainX,mainHeight,variant);mainTree.position.z=-2;root.add(mainTree);
-  if(variant%3!==1){const distantTree=makeAcacia(variant%2?17:-18,5.3+(variant%3)*.65,variant+1);distantTree.position.z=-7;distantTree.scale.setScalar(.78);root.add(distantTree);}
+  const mainTree=makeAcacia(mainX,mainHeight,variant);mainTree.position.set(mainX,-.14,-2);root.add(mainTree);
+  const farTree=variant%3===1||variant%2===0
+    ?makeBaobab(variant%2?19:-20,7.8+(variant%3)*.65,variant)
+    :makeAcacia(variant%2?19:-20,6.1+(variant%3)*.5,variant+1);
+  farTree.position.y=-.14;farTree.position.z=-7;root.add(farTree);
+  const sapling=makeYoungAcacia(variant%2?-15:15,3.8+(variant%3)*.55,variant);
+  sapling.position.y=-.14;sapling.position.z=1;root.add(sapling);
+  root.add(treeContactShadow(mainX,-2,.85,.53),treeContactShadow(farTree.position.x,-7,1.35,.8),treeContactShadow(sapling.position.x,1,.48,.34));
   const bushMat=mat(variant%2?'#747643':'#85814a',.96),dryGrass=mat('#a89055',.98);
   for(let i=0;i<4;i++){
     const bx=-24+i*15+(variant%3)*2,bush=mesh(new THREE.SphereGeometry(1,12,8),bushMat,bx,.72,-5);bush.scale.set(2.1,.9,1.05);bush.castShadow=false;root.add(bush);
@@ -496,7 +540,7 @@ export class WorldView {
   }
   setupLandscape(){
     this.volcanoBackdrop=makeVolcanoBackdrop();this.camera.add(this.volcanoBackdrop);
-    const ground=mesh(new THREE.PlaneGeometry(2600,100),mat('#94794e',.98),0,-.12,-4);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;this.world.add(ground);this.ground=ground;
+    const ground=mesh(new THREE.PlaneGeometry(2600,900),mat('#94794e',.98),0,-.12,-400);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;this.world.add(ground);this.ground=ground;
     const strip=softMesh(2600,.24,7,mat('#c5a36b',.92),0,.05,0,.08);this.world.add(strip);this.runway=strip;
     this.environmentPieces=[];this.backdropCenter=null;
     for(let i=0;i<14;i++){
@@ -510,7 +554,7 @@ export class WorldView {
   }
   resetEnvironment(){
     this.camera.position.x=8;this.camera.position.y=6.2;this.camera.lookAt(8,6.2,0);
-    this.backdropCenter=null;this.syncBackdrop(8);this.updateBackdropHeight(6.2);
+    this.backdropCenter=null;this.syncBackdrop(8);
   }
   syncBackdrop(cameraX){
     const spacing=58,center=Math.floor((cameraX-12)/spacing),count=this.environmentPieces.length;
@@ -525,14 +569,6 @@ export class WorldView {
       const piece=this.environmentPieces[((i%count)+count)%count];
       piece.position.x=12+i*spacing+(noise(i)-.5)*12;
       piece.scale.setScalar(.94+noise(i+7919)*.12);
-    }
-  }
-  updateBackdropHeight(cameraY){
-    const rise=Math.max(0,cameraY-6.2)*.7;
-    for(const piece of this.environmentPieces){
-      piece.position.y=rise;
-      const base=piece.userData.hillBase;
-      base.position.y=-rise*.5;base.scale.y=2+rise*.5;
     }
   }
   resize(){
@@ -603,17 +639,16 @@ export class WorldView {
       const pose=this.player.userData;
       const flap=game.flap;
       const fall=THREE.MathUtils.clamp(-p.vy/18,0,1),t=game.elapsed;
-      const leftSweep=Math.sin(t*4.8+.4)*(.12+.26*fall)+Math.sin(t*8.1)*.035;
-      const rightSweep=Math.sin(t*4.3+1.9)*(.12+.26*fall)+Math.sin(t*7.4+.8)*.035;
+      const swing=(side)=>Math.sin(t*4.1+side*2.15)*(.32+.38*fall)+Math.sin(t*7.2+side*1.7)*.09;
       this.player.scale.setScalar(1.05);
       pose.armPivots[0].position.z=.06;pose.armPivots[1].position.z=.06;
       pose.armPivots[0].scale.y=1;pose.armPivots[1].scale.y=1;
-      pose.armPivots[0].rotation.z=-.78-fall*.55+bodyLag*.2-flap*.95+leftSweep;
-      pose.armPivots[1].rotation.z=.78+fall*.55+bodyLag*.2+flap*.95+rightSweep;
-      pose.armPivots[0].rotation.x=fall*Math.sin(t*3.1)*.2;
-      pose.armPivots[1].rotation.x=fall*Math.sin(t*3.7+1.4)*.2;
-      pose.forearms[0].rotation.z=.12+fall*.34+Math.sin(t*5.7)*.1;
-      pose.forearms[1].rotation.z=-.12-fall*.34+Math.sin(t*5.1+1.6)*.1;
+      for(let side=0;side<2;side++){
+        const sign=side===0?-1:1,stroke=swing(side);
+        pose.armPivots[side].rotation.z=sign*(.86+fall*.3+stroke+flap*.7)+bodyLag*.16;
+        pose.armPivots[side].rotation.x=Math.sin(t*3.4+side*2)*(.16+.27*fall);
+        pose.forearms[side].rotation.z=-sign*(.16+fall*.26+Math.sin(t*5.2+side*2)*.14);
+      }
       pose.legs[0].rotation.z=-.35+bodyLag*.28+Math.sin(game.elapsed*5+p.spin)*.25;pose.legs[1].rotation.z=.35+bodyLag*.28-Math.sin(game.elapsed*5+p.spin)*.25;
       for(const boot of pose.boots)boot.rotation.x=.35+fall*.15;
       pose.head.position.y=.72;pose.head.rotation.set(THREE.MathUtils.clamp(.16+bodyLag*.55,.08,.42),0,Math.sin(game.elapsed*6+p.spin)*.025);
@@ -704,7 +739,6 @@ export class WorldView {
     const dashStart=Math.floor((cam.position.x-640)/10)*10;
     for(let i=0;i<this.floorLines.length;i++)this.floorLines[i].position.x=dashStart+i*10;
     this.syncBackdrop(cam.position.x);
-    this.updateBackdropHeight(cam.position.y);
     const zone=ZONES.reduce((prev,z)=>p.x>=z.start?z:prev,ZONES[0]);
     if(game.discoRemaining>0){this.discoVisualFade=1;this.discoResetTimer=0;}
     else{this.discoVisualFade=Math.max(0,this.discoVisualFade-dt/.8);this.discoResetTimer=Math.max(0,this.discoResetTimer-dt);}
