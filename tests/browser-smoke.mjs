@@ -105,6 +105,8 @@ try{
   assert.equal(await evaluate('window.__launchNoiseStarts'),0,'Nessun cannone nel menu');
   await clickElement('#play-button');
   await until(()=>evaluate("!document.querySelector('#loading-screen').classList.contains('visible') && !document.querySelector('#hud').classList.contains('hidden')"),'avvio');
+  const metricsAligned="(()=>{const tops=[...document.querySelectorAll('.hud-stats > div small')].map(e=>e.getBoundingClientRect().top);return Math.max(...tops)-Math.min(...tops)<2})()";
+  assert.equal(await evaluate(metricsAligned),true,'Indicatori allineati su desktop');
   await clickElement('#pause-button');
   assert.equal(await evaluate("document.querySelector('#pause-screen').classList.contains('visible')"),true,'Pausa durante la mira');
   await clickElement('#resume-button');
@@ -139,6 +141,7 @@ try{
   };
   await tapElement('#play-button');
   await until(()=>evaluate("!document.querySelector('#hud').classList.contains('hidden')"),'avvio mobile');
+  assert.equal(await evaluate(metricsAligned),true,'Indicatori allineati su mobile');
   await tap(195,430);
   await until(()=>evaluate("document.querySelector('#action-button').classList.contains('hidden')"),'lancio touch');
   assert.equal(await evaluate("document.querySelector('#energy-bar').style.width"),'100%','Il lancio non deve attivare un flap');

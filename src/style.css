@@ -122,3 +122,18 @@ html,body{overscroll-behavior:none}
   .news-card p{font-size:13px}
   #home.visible .version-tag{display:block;width:auto;max-width:45%;font-size:8px;line-height:1.4;text-align:right}
 }
+
+/* Keep all run metrics on one baseline. */
+.hud .hud-stats{left:5.2%;top:14%;display:flex;align-items:flex-start;gap:clamp(15px,2.4vw,36px)}
+.hud-stats .hud-distance{position:static}
+.hud-stats .hud-distance strong{margin-top:6px;font:500 14px 'DM Mono',monospace;letter-spacing:normal}
+.hud-stats .hud-distance strong span{margin-left:3px;color:var(--acid);font:500 9px 'DM Mono',monospace}
+@media(max-width:850px){
+  .hud .hud-stats{top:max(92px,22%);right:5%;justify-content:space-between;gap:5px}
+}
+@media(max-width:560px){
+  .hud-stats .hud-distance strong{font-size:12px}
+}
+@media(max-height:520px) and (any-pointer:coarse){
+  .hud .hud-stats{top:max(105px,24%)}
+}
