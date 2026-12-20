@@ -77,6 +77,38 @@ try{
   assert.deepEqual(exceptions,[],'Eccezioni JavaScript');
   assert.deepEqual(failedResponses,[],'Risposte HTTP di errore');
   assert.deepEqual(requests.filter(url=>!url.startsWith(origin+'/')&&!url.startsWith('data:')&&!url.startsWith('blob:')),[],'Richieste esterne');
+  // Exercise actual touch events on a phone-sized viewport.
+  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2,mobile:true});
+  await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+  await send('Page.navigate',{url:origin+'/itacannon/?mobile-test=1'});
+  await until(()=>evaluate("location.search==='?mobile-test=1' && document.querySelector('#achievement-list')?.children.length > 0"),'menu mobile');
+  const tap=async(x,y)=>{
+    await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+    await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  };
+  const tapElement=async selector=>{
+    const point=await evaluate(`(()=>{const r=document.querySelector('${selector}').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+    await tap(point.x,point.y);
+  };
+  await tapElement('#play-button');
+  await until(()=>evaluate("!document.querySelector('#hud').classList.contains('hidden')"),'avvio mobile');
+  await tap(195,430);
+  await until(()=>evaluate("document.querySelector('#action-button').classList.contains('hidden')"),'lancio touch');
+  assert.equal(await evaluate("document.querySelector('#energy-bar').style.width"),'100%','Il lancio non deve attivare un flap');
+  await tap(195,430);
+  await until(()=>evaluate("parseFloat(document.querySelector('#energy-bar').style.width) < 100"),'flap touch');
+  await tapElement('#pause-button');
+  await until(()=>evaluate("document.querySelector('#pause-screen').classList.contains('visible')"),'pausa touch');
+  await tapElement('#resume-button');
+  await until(()=>evaluate("!document.querySelector('#pause-screen').classList.contains('visible')"),'ripresa touch');
+  await send('Emulation.setDeviceMetricsOverride',{width:1024,height:768,deviceScaleFactor:2,mobile:true});
+  await delay(250);
+  const energyBefore=await evaluate("parseFloat(document.querySelector('#energy-bar').style.width)");
+  await tap(512,384);
+  await until(()=>evaluate(`parseFloat(document.querySelector('#energy-bar').style.width) < ${energyBefore}`),'flap tablet');
+  assert.deepEqual(await evaluate('window.__csp'),[],'Violazioni CSP mobile');
+  assert.deepEqual(failedResponses,[],'Risposte HTTP di errore mobile');
+  assert.deepEqual(requests.filter(url=>!url.startsWith(origin+'/')&&!url.startsWith('data:')&&!url.startsWith('blob:')),[],'Richieste esterne mobile');
   // Storage restrictions must not prevent the menu from loading.
   await send('Page.addScriptToEvaluateOnNewDocument',{source:
     "window.__storageBlockedTest=true;Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Blocked','SecurityError')}});"});
@@ -84,7 +116,7 @@ try{
   await until(()=>evaluate("window.__storageBlockedTest && document.querySelector('#achievement-list')?.children.length > 0"),'storage bloccato');
   assert.deepEqual(await evaluate('window.__csp'),[]);
   assert.deepEqual(exceptions,[]);
-  console.log('Browser smoke test superato, nessuna richiesta esterna o violazione CSP.');
+  console.log('Test desktop e touch mobile superati, nessuna richiesta esterna o violazione CSP.');
 }catch(error){
   console.error(error);throw error;
 }finally{

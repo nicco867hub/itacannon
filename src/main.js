@@ -91,6 +91,7 @@ function updateAudioButtons(){
 
 function showScreen(name){
   screen=name;
+  $('game').classList.toggle('is-playing',name==='playing');
   for(const [key,element] of Object.entries(screens))element.classList.toggle('visible',key===name);
   updateTopButtons();
   $('hud').classList.toggle('hidden',!['playing','pause','over'].includes(name));
@@ -100,7 +101,7 @@ function showScreen(name){
 }
 async function startGame(){
   if(launching)return;
-  launching=true;audio.stopSpecialMusic();game.reset();world.resetEnvironment(true);screen='loading';updateTopButtons();
+  launching=true;audio.stopSpecialMusic();game.reset();world.resetEnvironment(true);screen='loading';$('game').classList.remove('is-playing');updateTopButtons();
   queueAchievements(achievements.startRun());
   for(const el of Object.values(screens))el.classList.remove('visible');
   screens.loading.classList.add('visible');
@@ -109,6 +110,7 @@ async function startGame(){
     await audio.init((loaded,total)=>{$('load-progress').style.width=(loaded/total*100)+'%';$('load-count').textContent=loaded+' / '+total+' AUDIO';});
   }catch{notify('Avvio in modalità audio ridotta');}
   screen='playing';
+  $('game').classList.add('is-playing');
   updateTopButtons();
   for(const el of Object.values(screens))el.classList.remove('visible');
   $('hud').classList.remove('hidden');$('action-button').classList.remove('hidden');hideCombo();
@@ -136,7 +138,10 @@ function doAction(){
   if(screen==='home'){startGame();return;}
   if(screen!=='playing')return;
   audio.recoverPlayback();const result=game.action();
-  if(result==='launch'){audio.launch();$('action-button').classList.add('hidden');hideCombo();notify('LANCIO! SPAZIO PER LA SPINTA');}
+  if(result==='launch'){
+    audio.launch();$('action-button').classList.add('hidden');hideCombo();
+    notify(matchMedia('(any-pointer: coarse)').matches?'LANCIO! TOCCA PER LA SPINTA':'LANCIO! SPAZIO O CLIC PER LA SPINTA');
+  }
   if(result===true)audio.flap();
   updateHud();
 }
@@ -178,18 +183,29 @@ function drainEvents(){
   }
 }
 function actOnKey(event){
-  if(event.code==='Space'){event.preventDefault();if(spaceLock)return;spaceLock=true;doAction();}
+  if(event.defaultPrevented||event.isComposing)return;
+  if(event.code==='Space'){
+    if(event.target instanceof Element&&event.target.closest('button,a,input,select,textarea,[contenteditable]'))return;
+    event.preventDefault();if(spaceLock)return;spaceLock=true;doAction();
+  }
   if(event.code==='Escape'){event.preventDefault();if(screen==='playing'||screen==='pause')togglePause();else if(['characters','settings','credits','achievements'].includes(screen))showScreen('home');}
-  if(event.code==='KeyR'&&game.state==='over')startGame();
+  if(event.code==='KeyR'&&screen==='over'&&game.state==='over')startGame();
 }
 window.addEventListener('pointerdown',()=>audio.recoverPlayback());
+window.addEventListener('pointerup',event=>{if(event.pointerType==='touch')audio.recoverPlayback();});
 window.addEventListener('keydown',()=>audio.recoverPlayback());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&audio.initializing)audio.recoverPlayback();});
 window.addEventListener('pageshow',()=>{if(audio.initializing)audio.recoverPlayback();});
 setInterval(()=>{if(!document.hidden)audio.maintainPlayback();},2000);
 window.addEventListener('keydown',actOnKey);window.addEventListener('keyup',e=>{if(e.code==='Space')spaceLock=false;});
+window.addEventListener('blur',()=>{spaceLock=false;});
 $('play-button').addEventListener('click',startGame);$('roster-play').addEventListener('click',startGame);$('action-button').addEventListener('click',doAction);
-$('game').addEventListener('click',event=>{if(screen==='playing'&&!event.target.closest('button,a,input,.panel-screen,.modal-screen'))doAction();});
+$('game').addEventListener('pointerdown',event=>{
+  if(screen!=='playing'||!event.isPrimary||event.button!==0)return;
+  if(!(event.target instanceof Element)||event.target.closest('button,a,input,select,textarea,[contenteditable],.panel-screen,.modal-screen'))return;
+  if(event.pointerType==='touch'&&event.cancelable)event.preventDefault();
+  doAction();
+},{passive:false});
 document.querySelectorAll('[data-panel]').forEach(button=>button.addEventListener('click',()=>openPanel(button.dataset.panel)));
 document.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>showScreen('home')));
 $('pause-button').addEventListener('click',togglePause);$('resume-button').addEventListener('click',togglePause);

@@ -26,3 +26,7 @@ Sorgenti, HTML, CSS, configurazione Vite, lockfile, workflow, file pubblici e tu
 - Le registrazioni presenti nel repository sono pubblicamente scaricabili. La titolarità e le autorizzazioni per tutti gli audio e le rappresentazioni dei creator richiedono verifica separata.
 - Il controllo automatico delle dipendenze rileva solo avvisi già pubblicati. Restano necessari aggiornamenti periodici e protezione degli account GitHub.
 - Il test browser copre Chromium e i percorsi indicati. Non sostituisce un penetration test indipendente.
+
+## Verifica dei comandi touch
+
+I tocchi usano Pointer Events e ignorano i controlli dell’interfaccia. Non sono stati aggiunti servizi esterni o dati persistenti. I test Chromium includono lancio, flap, pausa e ripresa su viewport telefono e flap su viewport tablet emulati. La compatibilità su dispositivi fisici, in particolare Safari iOS, richiede una verifica separata.

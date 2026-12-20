@@ -672,7 +672,7 @@ export class WorldView {
   constructor(canvas,onResize){
     this.canvas=canvas;this.scene=new THREE.Scene();this.scene.background=new THREE.Color(ZONES[0].sky);this.scene.fog=new THREE.Fog(ZONES[0].fog,60,225);
     this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.12;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,matchMedia('(any-pointer: coarse)').matches?1.5:2));this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.12;
     this.camera=new THREE.PerspectiveCamera(36,1,.1,1600);this.camera.position.set(0,8,32);this.camera.lookAt(0,8,0);this.scene.add(this.camera);
     this.world=new THREE.Group();this.scene.add(this.world);
     this.skyDome=makeSkyDome();this.camera.add(this.skyDome);
@@ -690,10 +690,11 @@ export class WorldView {
     this.creatorPositions=[];
     this.previewCreators=[];
     this.resize();window.addEventListener('resize',()=>this.resize());
+    window.visualViewport?.addEventListener('resize',()=>this.resize());
   }
   setupLights(){
     const hemi=new THREE.HemisphereLight('#fff0ce','#695236',2.1);this.scene.add(hemi);
-    const key=new THREE.DirectionalLight('#fff0d3',3.3);key.position.set(-12,23,17);key.castShadow=true;key.shadow.mapSize.set(2048,2048);key.shadow.camera.left=-38;key.shadow.camera.right=38;key.shadow.camera.top=30;key.shadow.camera.bottom=-24;key.shadow.camera.near=1;key.shadow.camera.far=100;key.shadow.camera.updateProjectionMatrix();key.shadow.bias=-.00015;key.shadow.normalBias=.025;this.scene.add(key);
+    const key=new THREE.DirectionalLight('#fff0d3',3.3);key.position.set(-12,23,17);key.castShadow=true;const shadowSize=matchMedia('(any-pointer: coarse)').matches?1024:2048;key.shadow.mapSize.set(shadowSize,shadowSize);key.shadow.camera.left=-38;key.shadow.camera.right=38;key.shadow.camera.top=30;key.shadow.camera.bottom=-24;key.shadow.camera.near=1;key.shadow.camera.far=100;key.shadow.camera.updateProjectionMatrix();key.shadow.bias=-.00015;key.shadow.normalBias=.025;this.scene.add(key);
     this.keyLight=key;this.scene.add(key.target);
     const fill=new THREE.DirectionalLight('#f6d69a',1.15);fill.position.set(20,10,-10);this.scene.add(fill);
     const rim=new THREE.PointLight('#ffd18a',28,62);rim.position.set(2,10,-3);this.scene.add(rim);this.rimLight=rim;
@@ -786,7 +787,7 @@ export class WorldView {
     }
   }
   resize(){
-    const width=window.innerWidth,height=window.innerHeight,aspect=width/height;
+    const width=this.canvas.clientWidth||window.innerWidth,height=this.canvas.clientHeight||window.innerHeight,aspect=width/height;
     this.renderer.setSize(width,height,false);this.camera.aspect=aspect;
     const distance=THREE.MathUtils.clamp(30*(1.72/aspect),28,58);this.camera.position.z=distance;
     this.camera.updateProjectionMatrix();

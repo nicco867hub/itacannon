@@ -78,3 +78,31 @@
   .combo-indicator.combo-pop{animation:none}
   .combo-indicator,.combo-indicator.is-visible{transition:none}
 }
+
+/* Touch controls and device safe areas. */
+.desktop-hint{display:inline-flex;align-items:center;gap:10px}
+.touch-hint{display:none}
+html,body{overscroll-behavior:none}
+#game{height:100dvh}
+#game.is-playing{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+@media(any-pointer:coarse){
+  .desktop-hint,.action-button kbd{display:none}
+  .touch-hint{display:inline}
+  .hero-note{left:max(7%,env(safe-area-inset-left));right:7%;transform:none;bottom:calc(12% + env(safe-area-inset-bottom));line-height:1.4}
+  .topbar{top:max(12px,env(safe-area-inset-top));left:max(5%,env(safe-area-inset-left));right:max(5%,env(safe-area-inset-right))}
+  .icon-button,.close-button{min-width:44px;min-height:44px}
+  .bottom-nav{bottom:max(14px,env(safe-area-inset-bottom))}
+  .panel-screen{max-height:calc(100% - 24px);overflow:auto;-webkit-overflow-scrolling:touch}
+  .action-button{min-height:48px;bottom:calc(10% + env(safe-area-inset-bottom))}
+  button{ -webkit-tap-highlight-color:transparent }
+}
+@media(any-pointer:coarse) and (max-height:520px){
+  .hero-copy{top:16%;left:7%;width:70vw}
+  .hero-copy h1{font-size:clamp(36px,8vh,54px);margin:8px 0}
+  .hero-buttons{margin-top:10px}
+  .personal-best{margin-top:10px}
+  .hero-note{bottom:calc(8% + env(safe-area-inset-bottom));left:50%;right:auto;transform:translateX(-50%);white-space:nowrap}
+  .bottom-nav{height:28px;bottom:max(5px,env(safe-area-inset-bottom))}
+  .corner-label,.version-tag{display:none}
+  .modal-card{max-height:90dvh;overflow:auto}
+}

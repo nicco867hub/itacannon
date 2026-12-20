@@ -33,6 +33,17 @@ test('Stored values are bounded and malformed achievements are ignored',()=>{
   assert.equal(achievements.startRun().length,1);
 });
 
+test('Laziale unlocks once when the poop is collected and survives reload',()=>{
+  const saved=new Map(),storage={getItem:key=>saved.get(key),setItem:(key,value)=>saved.set(key,value)};
+  const achievements=new AchievementManager(storage);
+  assert.deepEqual(achievements.onEvent({type:'item',item:'burger'}),[]);
+  assert.equal(achievements.onEvent({type:'item',item:'poop'})[0].name,'Laziale');
+  assert.deepEqual(achievements.onEvent({type:'item',item:'poop'}),[]);
+  const restored=new AchievementManager(storage);
+  assert.ok(restored.unlocked.has('laziale'));
+  assert.deepEqual(restored.onEvent({type:'item',item:'poop'}),[]);
+});
+
 test('Runtime source has no HTML injection or code execution sinks',()=>{
   for(const name of readdirSync(new URL('../src/',import.meta.url)).filter(n=>n.endsWith('.js'))){
     const source=readFileSync(new URL('../src/'+name,import.meta.url),'utf8');

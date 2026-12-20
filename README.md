@@ -8,7 +8,7 @@ Richiede Node.js 22.12 o successivo. Esegui `npm install` e `npm run dev`. Per l
 
 ## Comandi
 
-Spazio o clic per sparare e usare i flap. Esc per la pausa. R per rigiocare a fine run. Record e obiettivi sono salvati nel browser.
+Spazio o clic per sparare e usare i flap. Su telefono e tablet tocca lo schermo per sparare e dare spinta. Usa il pulsante in alto per la pausa. Esc mette in pausa da tastiera. R permette di rigiocare a fine run. Record e obiettivi sono salvati nel browser.
 
 ## Audio
 

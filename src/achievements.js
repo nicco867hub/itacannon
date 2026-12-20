@@ -7,6 +7,7 @@ export const ACHIEVEMENTS=[
   {id:'compilation',name:'Compilation',description:'Raccogli il limone una volta.'},
   {id:'lion',name:'Il leone',description:'Raccogli il leone una volta.'},
   {id:'ciccione',name:'Ciccione',description:'Mangia un panino una volta.'},
+  {id:'laziale',name:'Laziale',description:'Prendi la cacca una volta.'},
   {id:'supreme',name:'Cannoniere Supremo',description:'Percorri 5.000 metri in una singola run.'},
   {id:'cannon-king',name:'Il Re Cannoniere',description:'Percorri 10.000 metri in una singola run.'},
   {id:'lion-king',name:'Il Re Leone',description:'Raccogli due leoni nella stessa run.'}
@@ -44,6 +45,7 @@ export class AchievementManager {
     }
     if(event.type==='item'){
       if(event.item==='lemon')return this.unlock('compilation');
+      if(event.item==='poop')return this.unlock('laziale');
       if(event.item==='lion'){
         this.lionsThisRun++;
         return [...this.unlock('lion'),...(this.lionsThisRun>=2?this.unlock('lion-king'):[])];
