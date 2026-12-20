@@ -12,7 +12,9 @@ Spazio o clic per sparare e usare i flap. Su telefono e tablet tocca lo schermo 
 
 ## Audio
 
-Gli audio sono inclusi in `public/assets/audio/`. La base jazz è originale del progetto. Il panino usa estratti di [Eating pizza](https://commons.wikimedia.org/wiki/File:Eating_pizza.ogg) di ezwa, registrazione di una persona che mangia, rilasciata nel pubblico dominio. Il file storico `eating-gravity.wav`, non più usato dal gioco, proviene da [Eating something crunchy](https://commons.wikimedia.org/wiki/File:Eating_something_crunchy_(Gravity_Sound).wav) di Gravity Sound, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Gli audio sono inclusi in `public/assets/audio/`. La base jazz è originale del progetto. Il suono del panino è generato localmente. Il file `il-leone-intro.mp3` contiene i primi 31 secondi di `il-leone.mp3` e viene precaricato per il lancio immediato. Si rigenera con `node scripts/make-lion-intro.mjs`.
+
+Le registrazioni storiche non più usate includono [Eating pizza](https://commons.wikimedia.org/wiki/File:Eating_pizza.ogg) di ezwa, pubblico dominio, e [Eating something crunchy](https://commons.wikimedia.org/wiki/File:Eating_something_crunchy_(Gravity_Sound).wav) di Gravity Sound, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Pubblicazione
 

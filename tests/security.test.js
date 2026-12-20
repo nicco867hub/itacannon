@@ -135,15 +135,24 @@ test('Background fallback remains available without a running audio context',()=
   audio.toggleBackground();assert.equal(element.paused,true);
 });
 
-test('Burger bites play the recorded human chewing clips',()=>{
-  const audio=new AudioManager(),played=[],levels=[];
-  audio.ctx={state:'running',currentTime:3,createBufferSource(){return {
-    playbackRate:{value:1},connect(){},disconnect(){},start(){played.push(this.buffer);}
-  };},createGain(){return {gain:{setValueAtTime:(...args)=>levels.push(args),linearRampToValueAtTime(){}},connect(){},disconnect(){}};}};
-  audio.master={};audio.mouthClips=[{duration:.43},{duration:.43},{duration:.43}];
-  for(let i=0;i<3;i++)audio.burgerCrunch(i);
-  assert.deepEqual(played,audio.mouthClips);assert.ok(levels.length>0);
+test('Burger bites use a reusable generic crunch and respect the effects switch',()=>{
+  const audio=new AudioManager(),played=[];
+  const node=()=>({gain:{setValueAtTime(){},linearRampToValueAtTime(){}},frequency:{value:0},Q:{value:0},connect(){},disconnect(){}});
+  audio.ctx={state:'running',currentTime:3,sampleRate:8000,createBuffer(_channels,length){
+    const data=new Float32Array(length);return {getChannelData:()=>data};
+  },createBufferSource(){return {...node(),playbackRate:{value:1},start(){played.push(this.buffer);}};},
+    createGain:node,createBiquadFilter:node};
+  audio.master={};for(let i=0;i<3;i++)audio.burgerCrunch(i);
+  assert.equal(played.length,3);assert.ok(played.every(buffer=>buffer===audio.crunchBuffer));
   audio.enabled=false;audio.burgerCrunch(0);assert.equal(played.length,3);
+});
+
+test('Lion playback does not wait for a suspended audio context to resume',async()=>{
+  const audio=new AudioManager();let played=0;
+  audio.ctx={state:'suspended',resume:()=>new Promise(()=>{})};
+  audio.tracks.lion.element={readyState:1,currentTime:0,pause(){},play(){played++;return Promise.resolve();}};
+  audio.tracks.lion.token=0;
+  assert.equal(await audio.playLionTrack(),true);assert.equal(played,1);
 });
 
 test('Runtime source has no HTML injection or code execution sinks',()=>{

@@ -34,6 +34,16 @@ test('Spring adds forward speed while keeping its vertical boost',()=>{
   assert.equal(game.player.vy,13.5);
 });
 
+test('The first landing after a lion has a stronger impact-based bounce',()=>{
+  const game=new GameModel();game.state='flight';game.creators=[];
+  game.items=[{type:'lion',x:0,y:.82,z:.65,used:false}];
+  Object.assign(game.player,{x:0,y:.76,z:0,vx:0,vy:0});game.integrate(1/120);
+  assert.equal(game.items[0].used,true);assert.equal(game.lionBouncePending,true);
+  const land=()=>{Object.assign(game.player,{x:20,y:.761,vx:50,vy:-40});game.integrate(1/120);return {vy:game.player.vy,vx:game.player.vx};};
+  const lion=land(),normal=land();
+  assert.ok(lion.vy>normal.vy*2);assert.ok(lion.vx>normal.vx);assert.equal(game.lionBouncePending,false);
+});
+
 test('Lemon scene ends and signals audio stop after three seconds',()=>{
   const game=new GameModel();
   game.state='flight';game.creators=[];game.items=[{type:'lemon',x:0,y:.82,z:.65,used:false}];

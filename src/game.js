@@ -37,6 +37,7 @@ export class GameModel {
     this.groundContacts=0;
     this.maxShots=3;this.shotsUsed=0;this.rearmProgress=0;this.rearmDuration=0;this.rearmTo=null;this.rearmFromCannonX=this.cannonX-14;
     this.specialProgress=0;this.specialDuration=0;this.discoRemaining=0;this.lionRemaining=0;
+    this.lionBouncePending=false;
     this.departingCreators=[];this.departingItems=[];this.departureStartedAt=-Infinity;this.departureType=null;this.departureX=0;this.departureFinal=false;
     this.energy=100; this.boostedFlaps=0; this.flapRegenProgress=0; this.flap=0;this.flapStroke=-1;this.flapStrokeQueued=false;
     this.distance=0;this.previousDistance=0; this.bounces=0; this.score=0; this.combo=0; this.maxCombo=0;
@@ -55,7 +56,7 @@ export class GameModel {
     this.player.x=this.cannonX+.03+Math.cos(a)*CANNON_MUZZLE_OFFSET; this.player.y=.14+1.25+Math.sin(a)*CANNON_MUZZLE_OFFSET;
     this.player.vx=Math.cos(a)*speed; this.player.vy=Math.sin(a)*speed;
     this.player.rotation=a; this.player.spin=0; this.launchAngle=a;
-    this.groundContacts=0;
+    this.groundContacts=0;this.lionBouncePending=false;
     this.state='flight'; this.elapsed=0;this.flap=0;this.flapStroke=-1;this.flapStrokeQueued=false; this.energy=100;this.boostedFlaps=0;this.flapRegenProgress=0;this.shotsUsed++;
     this.accumulator=0;
   }
@@ -201,7 +202,7 @@ export class GameModel {
           this.score+=450;this.creatorEvents.push({type:'item',item:item.type,x:item.x,y:1.05});
         }else if(item.type==='lion'){
           p.vx=Math.max(270,p.vx+220);p.vy=Math.max(70,Math.min(82,Math.max(0,p.vy)+68));
-          p.y=Math.max(p.y,1.15);this.groundContacts=0;this.bounces++;
+          p.y=Math.max(p.y,1.15);this.groundContacts=0;this.lionBouncePending=true;this.bounces++;
           this.lionRemaining=30;this.score+=5000;
           this.creatorEvents.push({type:'item',item:item.type,x:item.x,y:1.05,bonus:5000});
         }else{
@@ -214,7 +215,9 @@ export class GameModel {
       }
     }
     if(p.y<.76&&p.vy<0){
-      p.y=.76;p.vy=Math.abs(p.vy)*.22;p.vx*=.82;this.groundContacts++;this.combo=0;
+      const impact=Math.abs(p.vy),lionLanding=this.lionBouncePending;
+      p.y=.76;p.vy=lionLanding?Math.min(28,impact*.58):impact*.22;p.vx*=lionLanding ? .94 : .82;
+      this.lionBouncePending=false;this.groundContacts++;this.combo=0;
       if(this.groundContacts>=3&&Math.abs(p.vy)<1.2&&Math.abs(p.vx)<4.2)this.endFlight();
     }
     this.score=Math.max(this.score,Math.floor(this.distance*1.15+this.elapsed*12+this.bounces*90));
