@@ -242,6 +242,17 @@ function addHair(head,style,color,highlightColor){
     }
   }else if(style==='wavy'){
     dome();for(let i=0;i<7;i++){const a=i*Math.PI*2/7;add(new THREE.SphereGeometry(.15,9,7),Math.cos(a)*.31,.27+Math.sin(a)*.08,Math.sin(a)*.22);}
+  }else if(style==='smooth'){
+    const geometry=new THREE.SphereGeometry(1,48,24,0,Math.PI*2,0,Math.PI/2);
+    const positions=geometry.getAttribute('position'),normals=geometry.getAttribute('normal'),uv=geometry.getAttribute('uv');
+    for(let i=0;i<positions.count;i++){
+      const phi=uv.getX(i)*Math.PI*2,theta=(1-uv.getY(i))*(1.34-.35*Math.sin(phi));
+      const x=-Math.cos(phi)*Math.sin(theta),y=Math.cos(theta),z=Math.sin(phi)*Math.sin(theta);
+      const crown=Math.pow(Math.max(0,y),3),radius=.479+.034*crown;
+      positions.setXYZ(i,x*radius+.018*crown,y*radius,z*radius-.018*crown);
+      normals.setXYZ(i,x,y,z);
+    }
+    head.add(mesh(geometry,mat(color,.46)));
   }else if(style==='messy'){
     dome();
     for(const [x,y,z,rz] of [[-.23,.48,-.06,-.22],[-.07,.56,-.09,.12],[.10,.54,-.08,.24],[.24,.47,-.10,.34]]){
