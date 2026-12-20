@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {makeDistantTerrain,makeVolcano,makeSkyDome} from './distant-landscape.js';
 import { CREATORS, ZONES } from './creators.js';
 import { CANNON_MUZZLE_OFFSET, BURGER_BITE_PHASES } from './game.js';
 
@@ -151,23 +152,6 @@ function makeSavannaBackdrop(x,variant=0){
   }
   return root;
 }
-function volcanoShape(points){
-  const shape=new THREE.Shape();shape.moveTo(points[0][0],points[0][1]);
-  for(let i=1;i<points.length;i++)shape.lineTo(points[i][0],points[i][1]);
-  shape.closePath();return new THREE.ShapeGeometry(shape,4);
-}
-function makeVolcanoBackdrop(){
-  const root=new THREE.Group();root.name='Volcano lontano';root.position.set(0,-27,-154);
-  const outer=[[-72,0],[-60,4],[-49,13],[-38,24],[-27,34],[-17,41],[-10,45],[-5,44],[-1,39],[3,40],[8,45],[14,42],[22,34],[32,22],[43,11],[55,4],[72,0]];
-  const silhouette=new THREE.Mesh(volcanoShape(outer),mat('#594f3d',1,0,{side:THREE.DoubleSide}));silhouette.position.z=0;root.add(silhouette);
-  const ridge=[[-51,0],[-39,8],[-31,18],[-22,27],[-14,34],[-9,38],[-4,39],[-2,36],[2,37],[7,40],[13,36],[19,28],[28,17],[38,7],[49,0]];
-  const nearRidge=new THREE.Mesh(volcanoShape(ridge),mat('#786347',1,0,{side:THREE.DoubleSide}));nearRidge.position.z=.06;root.add(nearRidge);
-  const lowerSlope=[[-27,0],[-17,8],[-10,18],[-5,27],[-2,32],[1,30],[5,33],[9,27],[14,17],[22,7],[29,0]];
-  const sunlitSlope=new THREE.Mesh(volcanoShape(lowerSlope),mat('#8a704f',1,0,{side:THREE.DoubleSide}));sunlitSlope.position.z=.12;root.add(sunlitSlope);
-  for(const piece of [silhouette,nearRidge,sunlitSlope]){piece.castShadow=false;piece.receiveShadow=false;}
-  return root;
-}
-
 function makeGroundItem(type){
   const root=new THREE.Group();
   if(type==='burger'){
@@ -514,6 +498,7 @@ export class WorldView {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.12;
     this.camera=new THREE.PerspectiveCamera(36,1,.1,1600);this.camera.position.set(0,8,32);this.camera.lookAt(0,8,0);this.scene.add(this.camera);
     this.world=new THREE.Group();this.scene.add(this.world);
+    this.skyDome=makeSkyDome();this.camera.add(this.skyDome);
     this.hitEffects=[];this.particles=[];this.itemViews=[];this.reduced=false;this.discoSky=new THREE.Color();this.discoFog=new THREE.Color();this.discoGround=new THREE.Color();this.discoVisualFade=0;this.discoResetTimer=0;
     this.setupLights();this.setupLandscape();this.cannon=makeCannon();this.world.add(this.cannon);
     this.player=createPlayer();this.world.add(this.player);
@@ -539,7 +524,8 @@ export class WorldView {
     for(const light of this.discoLights){light.intensity=0;light.visible=false;}
   }
   setupLandscape(){
-    this.volcanoBackdrop=makeVolcanoBackdrop();this.camera.add(this.volcanoBackdrop);
+    this.terrainRidges=makeDistantTerrain();this.world.add(this.terrainRidges);
+    this.volcanoBackdrop=makeVolcano();this.world.add(this.volcanoBackdrop);
     const ground=mesh(new THREE.PlaneGeometry(2600,900),mat('#94794e',.98),0,-.12,-400);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;this.world.add(ground);this.ground=ground;
     const strip=softMesh(2600,.24,7,mat('#c5a36b',.92),0,.05,0,.08);this.world.add(strip);this.runway=strip;
     this.environmentPieces=[];this.backdropCenter=null;
@@ -736,6 +722,9 @@ export class WorldView {
     }
     const groundCenter=Math.round(cam.position.x/1200)*1200;
     this.ground.position.x=groundCenter;this.runway.position.x=groundCenter;
+    this.terrainRidges.position.x=groundCenter;
+    const volcanoOffset=THREE.MathUtils.euclideanModulo(-8-(cam.position.x-8)*.1+800,1600)-800;
+    this.volcanoBackdrop.position.x=cam.position.x+volcanoOffset;
     const dashStart=Math.floor((cam.position.x-640)/10)*10;
     for(let i=0;i<this.floorLines.length;i++)this.floorLines[i].position.x=dashStart+i*10;
     this.syncBackdrop(cam.position.x);
@@ -761,6 +750,9 @@ export class WorldView {
         light.position.set(p.x+Math.sin(phase)*6,3.5+Math.cos(phase*.8)*2.8,(i-1)*3.2);
       }
     }else for(const light of this.discoLights){light.intensity=0;light.visible=false;}
+    this.skyDome.material.uniforms.horizon.value.copy(this.scene.fog.color).convertLinearToSRGB();
+    this.skyDome.material.uniforms.zenith.value.copy(this.scene.background).convertLinearToSRGB();
+    this.terrainRidges.material.color.copy(this.ground.material.color);
     this.renderer.render(this.scene,this.camera);
   }
   burst(x,y,color){
