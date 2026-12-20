@@ -11,9 +11,11 @@ const PRECISE_PICKUPS={
   poop:{y:.67,xRadius:.62,yRadius:.66,zRadius:.58},
   lemon:{y:.54,xRadius:.48,yRadius:.45,zRadius:.43}
 };
+// Ground items are drawn slightly in front of the player's lane for visibility.
+const ITEM_RENDER_DEPTH_OFFSET=.65;
 function hitsPrecisePickup(start,player,item,bounds){
   // Test the movement segment so fast launches cannot skip a small pickup.
-  const ax=(start.x-item.x)/bounds.xRadius,ay=(start.y-bounds.y)/bounds.yRadius,az=(start.z-item.z)/bounds.zRadius;
+  const ax=(start.x-item.x)/bounds.xRadius,ay=(start.y-bounds.y)/bounds.yRadius,az=(start.z-(item.z-ITEM_RENDER_DEPTH_OFFSET))/bounds.zRadius;
   const dx=(player.x-start.x)/bounds.xRadius,dy=(player.y-start.y)/bounds.yRadius,dz=(player.z-start.z)/bounds.zRadius;
   const length=dx*dx+dy*dy+dz*dz;
   const t=length?clamp(-(ax*dx+ay*dy+az*dz)/length,0,1):0;
@@ -184,7 +186,7 @@ export class GameModel {
         if(item.type!=='disco')this.stopDiscoEffect('collision');
         if(item.type!=='lion')this.stopLionMusic('collision');
         if(item.type==='spring'){
-          p.vy=Math.max(p.vy,13.5);p.vx=Math.max(12,p.vx)+2.4;p.y=Math.max(p.y,1.05);this.groundContacts=0;this.bounces++;this.combo=0;
+          p.vy=Math.max(p.vy,13.5);p.vx=Math.max(20,p.vx)+8;p.y=Math.max(p.y,1.05);this.groundContacts=0;this.bounces++;this.combo=0;
           this.score+=350;this.creatorEvents.push({type:'item',item:item.type,x:item.x,y:1.05});
         }else if(item.type==='disco'){
           p.vx=Math.max(52,p.vx+22);p.vy=Math.min(19,Math.max(15,Math.max(0,p.vy)*.38+13));

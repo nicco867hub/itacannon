@@ -848,9 +848,9 @@ export class WorldView {
       holder.position.set(data.x,.17,data.z);holder.visible=!(data.used&&['burger','lemon'].includes(data.type));
       for(const [kind,variant] of Object.entries(holder.userData.variants))variant.visible=kind===data.type;
       const spring=holder.userData.variants.spring,springAge=data.hitAtTotal==null?Infinity:Math.max(0,game.totalTime-data.hitAtTotal);
-      const springWave=data.type==='spring'&&data.used&&springAge<1.2?Math.sin(springAge*15)*Math.exp(-springAge*3):0;
-      spring.scale.y=1-.32*springWave;spring.position.y=this.itemGroundOffsets.spring;
-      spring.rotation.z=data.used&&data.type==='spring'?springWave*.09:Math.sin(game.totalTime*3+i)*.025;
+      const springWave=data.type==='spring'&&data.used&&springAge<1.8?Math.sin(springAge*13)*Math.exp(-springAge*2.1):0;
+      spring.scale.y=1-.55*springWave;spring.position.y=this.itemGroundOffsets.spring;
+      spring.rotation.z=data.used&&data.type==='spring'?springWave*.14:Math.sin(game.totalTime*3+i)*.025;
     }
   }
   setPreview(){this.resetEnvironment();const a=.43;this.cannon.position.x=-2.3;this.cannon.position.y=.14;this.cannon.userData.pivot.rotation.z=a;this.player.position.set(this.cannon.position.x+.03+Math.cos(a)*CANNON_MUZZLE_OFFSET,.14+1.25+Math.sin(a)*CANNON_MUZZLE_OFFSET,this.cannon.position.z);orientPilot(this.player,a);this.player.scale.setScalar(.72);this.player.userData.head.position.y=.72;}
