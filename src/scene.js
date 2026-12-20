@@ -10,6 +10,8 @@ import { FrameQuality } from './frame-quality.js';
 const v=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const randomBetween=(min,max)=>min+Math.random()*(max-min);
 const pilotSide=new THREE.Vector3(0,0,-1),pilotForward=new THREE.Vector3(),pilotBelly=new THREE.Vector3(),pilotBasis=new THREE.Matrix4();
+const uprightRotation=new THREE.Quaternion();
+const standingArms=[-1,1].map(side=>new THREE.Quaternion().setFromEuler(new THREE.Euler(0,0,side*.32)));
 function orientPilot(root,heading){
   pilotForward.set(Math.cos(heading),Math.sin(heading),0);
   pilotBelly.set(Math.sin(heading),-Math.cos(heading),0);
@@ -688,6 +690,20 @@ export class WorldView {
     this.foodProp=makeGroundItem('burger');this.foodProp.children[0].visible=false;this.foodProp.visible=false;this.player.add(this.foodProp);
     const rubinoIndex=CREATORS.findIndex(c=>c.slug==='david-rubino');
     this.kissGuest=makeCreator(CREATORS[rubinoIndex],rubinoIndex);
+    this.guestFadeMaterials=[];this.guestShadowCasters=[];
+    const guestMaterials=new Map();
+    this.kissGuest.traverse(part=>{
+      if(part.castShadow)this.guestShadowCasters.push(part);
+      if(!part.material)return;
+      const clone=material=>{
+        if(!guestMaterials.has(material)){
+          const copy=material.clone();copy.transparent=true;
+          guestMaterials.set(material,copy);this.guestFadeMaterials.push({material:copy,opacity:copy.opacity,depthWrite:copy.depthWrite});
+        }
+        return guestMaterials.get(material);
+      };
+      part.material=Array.isArray(part.material)?part.material.map(clone):clone(part.material);
+    });
     this.kissGuest.children.at(-1).visible=false;this.kissGuest.visible=false;this.world.add(this.kissGuest);
     this.creatorViews=[];
     this.creatorPositions=[];
@@ -867,8 +883,15 @@ export class WorldView {
   update(game,dt,mode='game'){
     this.syncObjects(game,mode);
     const state=game.state==='paused'?(game.stateBeforePause??'flight'):game.state;
+    const recovering=state==='recovering',visualState=recovering?game.recoveryType:state;
+    const recoveryBlend=recovering?THREE.MathUtils.smoothstep(game.recoveryProgress,0,1):0;
     const p=game.player;
-    this.kissGuest.visible=mode==='game'&&state==='lemonScene';
+    this.kissGuest.visible=mode==='game'&&visualState==='lemonScene';
+    if(this.kissGuest.visible){
+      const opacity=1-recoveryBlend;
+      for(const entry of this.guestFadeMaterials){entry.material.opacity=entry.opacity*opacity;entry.material.depthWrite=opacity>.98&&entry.depthWrite;}
+      for(const part of this.guestShadowCasters)part.castShadow=opacity>.5;
+    }
     for(const arm of this.player.userData.armPivots){arm.rotation.x=0;arm.rotation.y=0;}
     for(const forearm of this.player.userData.forearms)forearm.rotation.set(0,0,0);
     for(let i=0;i<2;i++){
@@ -877,7 +900,11 @@ export class WorldView {
       boot.position.set(0,-.63,.02);boot.rotation.set(0,boot.userData.side*.06,0);
     }
     if(!(mode==='game'&&['flight','over'].includes(state)))this.flightArmsActive=false;
-    if(mode==='game'&&(state==='flight'||state==='over')){
+    if(mode==='game'&&state==='over'&&game.finishedAfterSpecial){
+      this.player.position.set(p.x,1.3,this.cannon.position.z);this.player.quaternion.copy(uprightRotation);this.player.scale.setScalar(1);
+      for(let i=0;i<2;i++)this.player.userData.armPivots[i].quaternion.copy(standingArms[i]);
+      this.player.userData.head.quaternion.copy(uprightRotation);this.foodProp.visible=false;
+    }else if(mode==='game'&&(state==='flight'||state==='over')){
       this.player.position.set(p.x,p.y,this.cannon.position.z);
       const pathAngle=Math.atan2(p.vy,p.vx),bodyLag=Math.atan2(Math.sin(pathAngle-p.rotation),Math.cos(pathAngle-p.rotation));
       orientPilot(this.player,THREE.MathUtils.clamp(p.rotation,-.82,.78));
@@ -912,12 +939,19 @@ export class WorldView {
       this.cannon.position.x=game.cannonX-Math.exp(-game.elapsed*6)*.3;
     }else if(mode==='game'&&state==='rearming'){
       const t=game.rearmProgress;
-      const rollEase=1-Math.pow(1-t,3),cannonTravel=(game.cannonX-game.rearmFromCannonX)*rollEase,targetAngle=game.angle*Math.PI/180;
+      const rollEase=game.rearmFromSpecial?THREE.MathUtils.smoothstep(t,0,1):1-Math.pow(1-t,3),cannonTravel=(game.cannonX-game.rearmFromCannonX)*rollEase,targetAngle=game.angle*Math.PI/180;
       this.cannon.position.x=game.rearmFromCannonX+cannonTravel;this.cannon.position.y=.14+Math.sin(t*Math.PI)*.035;
       this.cannon.userData.pivot.rotation.z=targetAngle;
       for(const wheel of this.cannon.userData.wheels)wheel.rotation.z=-cannonTravel/.68;
       this.player.position.set(this.cannon.position.x+.03+Math.cos(targetAngle)*CANNON_MUZZLE_OFFSET,this.cannon.position.y+1.25+Math.sin(targetAngle)*CANNON_MUZZLE_OFFSET,this.cannon.position.z);orientPilot(this.player,targetAngle);
       this.player.scale.setScalar(.72);
+      if(game.rearmFromSpecial){
+        const enter=THREE.MathUtils.smoothstep(t,.48,1),muzzle=this.player.position.clone();
+        this.player.position.set(p.x,1.3,this.cannon.position.z).lerp(muzzle,enter);
+        this.player.position.y+=Math.sin(Math.PI*enter)*.16;
+        this.player.quaternion.slerp(uprightRotation,1-enter);
+        this.player.scale.setScalar(THREE.MathUtils.lerp(1,.72,enter));
+      }
       const pose=this.player.userData;pose.head.position.y=.72;pose.head.rotation.set(0,0,0);
       pose.armPivots[0].position.z=.06;pose.armPivots[1].position.z=.06;
       pose.armPivots[0].scale.y=1;pose.armPivots[1].scale.y=1;
@@ -925,9 +959,9 @@ export class WorldView {
       pose.legs[0].rotation.z=0;pose.legs[1].rotation.z=0;
       this.foodProp.visible=false;
     }else if(this.kissGuest.visible){
-      const pose=this.player.userData,t=game.specialProgress;
+      const pose=this.player.userData,t=recovering?1:game.specialProgress;
       const closeness=THREE.MathUtils.smoothstep(t,0,.24),kiss=Math.sin(t*Math.PI*12)*.5+.5;
-      const turn=THREE.MathUtils.smoothstep(t,0,.16);
+      const turn=THREE.MathUtils.smoothstep(t,0,.16)*(1-recoveryBlend);
       this.player.position.set(p.x,1.3,this.cannon.position.z);this.player.rotation.set(0,1.02*turn,0);this.player.scale.setScalar(1);
       pose.head.rotation.set(-.03-.025*kiss*closeness,.2*turn,-.10*closeness);
       for(let i=0;i<2;i++)pose.armPivots[i].rotation.z=i===0?-.3:.3;
@@ -939,8 +973,8 @@ export class WorldView {
       guest.userData.face.rotation.set(.025*kiss*closeness,-.18*closeness,.06*closeness);
       guest.userData.armPivots[0].rotation.z=-.42;guest.userData.armPivots[1].rotation.z=.42;
       for(const leg of guest.userData.legs)leg.rotation.set(0,0,0);
-    }else if(mode==='game'&&(state==='eating'||state==='poop')){
-      const pose=this.player.userData,eat=state==='eating',phase=game.specialProgress;
+    }else if(mode==='game'&&(visualState==='eating'||visualState==='poop')){
+      const pose=this.player.userData,eat=visualState==='eating',phase=recovering?1:game.specialProgress;
       const bite=BURGER_BITE_PHASES.reduce((value,at)=>{
         const t=THREE.MathUtils.clamp((phase-at+.045)/.15,0,1);
         return Math.max(value,Math.sin(t*Math.PI));
@@ -977,7 +1011,15 @@ export class WorldView {
       for(const wheel of this.cannon.userData.wheels)wheel.rotation.z=0;
       this.foodProp.visible=false;
     }
-    const cam=this.camera,lerpFactor=1-Math.exp(-dt*5.5),inFlight=mode==='game'&&['flight','over','eating','poop','lemonScene'].includes(state);
+    if(mode==='game'&&recovering){
+      const pose=this.player.userData;
+      for(let i=0;i<2;i++){
+        pose.armPivots[i].quaternion.slerp(standingArms[i],recoveryBlend);
+        pose.forearms[i].quaternion.slerp(uprightRotation,recoveryBlend);
+      }
+      pose.head.quaternion.slerp(uprightRotation,recoveryBlend);
+    }
+    const cam=this.camera,lerpFactor=1-Math.exp(-dt*5.5),inFlight=mode==='game'&&['flight','over','eating','poop','lemonScene','recovering'].includes(state);
     if(inFlight){
       const targetX=p.x+5,targetY=THREE.MathUtils.clamp(p.y+1,6,240);
       cam.position.x=THREE.MathUtils.lerp(cam.position.x,targetX,lerpFactor);cam.position.y=THREE.MathUtils.lerp(cam.position.y,targetY,lerpFactor);cam.lookAt(cam.position.x,cam.position.y,0);cam.updateMatrixWorld();
@@ -994,7 +1036,7 @@ export class WorldView {
     this.keyLight.target.position.set(lightX,0,0);
     this.rimLight.position.set(cam.position.x-6,10,-3);
     const shadowHeight=Math.max(0,this.player.position.y-1.3);
-    this.playerShadow.visible=mode==='game'&&['flight','eating','poop','lemonScene'].includes(state)&&shadowHeight<18;
+    this.playerShadow.visible=mode==='game'&&['flight','eating','poop','lemonScene','recovering'].includes(state)&&shadowHeight<18;
     this.playerShadow.position.set(this.player.position.x,.184,this.player.position.z);
     const spread=1+Math.min(shadowHeight,18)*.035;
     this.playerShadow.scale.set(.65*spread,.39*spread,1);
