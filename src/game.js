@@ -4,6 +4,8 @@ import { safeStorage, boundedNumber } from './storage.js';
 export const CANNON_MUZZLE_OFFSET=1.94;
 export const BURGER_BITE_PHASES=[.28,.53,.78];
 export const LEMON_SCENE_SECONDS=3;
+export const POOP_SCENE_SECONDS=1.95;
+const PHYSICS_STEP=1/120;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const randomBetween=(min,max)=>min+Math.random()*(max-min);
 const ITEM_TYPES=['burger','spring','poop','disco','lemon'];
@@ -19,7 +21,7 @@ export class GameModel {
     this.reset();
   }
   reset() {
-    this.state='aim'; this.elapsed=0; this.totalTime=0; this.accumulator=0;
+    this.state='aim'; this.stateBeforePause=null;this.elapsed=0; this.totalTime=0; this.accumulator=0;
     this.angle=38; this.power=.5; this.phaseClock=0;
     this.cannonX=-2.3;
     this.player={x:-.3,y:2.2,z:0,vx:0,vy:0,vz:0,rotation:0,spin:0};
@@ -27,7 +29,7 @@ export class GameModel {
     this.maxShots=3;this.shotsUsed=0;this.rearmProgress=0;this.rearmDuration=0;this.rearmTo=null;this.rearmFromCannonX=this.cannonX-14;
     this.specialProgress=0;this.specialDuration=0;this.discoRemaining=0;this.lionRemaining=0;
     this.energy=100; this.boostedFlaps=0; this.flapRegenProgress=0; this.flap=0;this.flapStroke=-1;this.flapStrokeQueued=false;
-    this.distance=0; this.bounces=0; this.score=0; this.combo=0; this.maxCombo=0;
+    this.distance=0;this.previousDistance=0; this.bounces=0; this.score=0; this.combo=0; this.maxCombo=0;
     this.creatorHits=0; this.creatorEvents=[]; this.newRecord=false;
     this.items=[];this.creators=CREATORS.map(profile=>({profile,x:0,y:1.19,z:0,hit:false}));this.creatorSpawnIndex=0;
     this.positionCreators();
@@ -65,8 +67,20 @@ export class GameModel {
     if(this.energy===100)this.flapRegenProgress=0;
     return restored;
   }
-  pause() {if(this.state==='flight'){this.state='paused';return true;}if(this.state==='paused'){this.state='flight';return true;}return false;}
+  pause(){
+    if(this.state==='paused'){this.state=this.stateBeforePause;this.stateBeforePause=null;return true;}
+    if(['aim','flight','rearming','eating','poop','lemonScene'].includes(this.state)){
+      this.stateBeforePause=this.state;this.state='paused';return true;
+    }
+    return false;
+  }
+  displayDistance(){
+    if(this.state!=='flight')return this.distance;
+    const alpha=clamp(this.accumulator/PHYSICS_STEP,0,1);
+    return this.previousDistance+(this.distance-this.previousDistance)*alpha;
+  }
   update(dt) {
+    if(this.state==='paused')return;
     if(this.lionRemaining>0){
       this.lionRemaining=Math.max(0,this.lionRemaining-dt);
       if(this.lionRemaining===0)this.creatorEvents.push({type:'lionEnd',reason:'timeout'});
@@ -75,7 +89,6 @@ export class GameModel {
       this.discoRemaining=Math.max(0,this.discoRemaining-dt);
       if(this.discoRemaining===0)this.creatorEvents.push({type:'discoEnd',reason:'timeout'});
     }
-    if(this.state==='paused')return;
     this.totalTime+=dt;
     if(this.state==='aim'){
       this.phaseClock+=dt;
@@ -127,12 +140,12 @@ export class GameModel {
     this.maintainCreatorStream();
     this.maintainItemStream();
     this.accumulator=Math.min(this.accumulator+Math.min(dt,.05),.12);
-    const step=1/120;
+    const step=PHYSICS_STEP;
     while(this.accumulator>=step&&this.state==='flight'){this.integrate(step);this.accumulator-=step;}
     this.flap=Math.max(0,this.flap-dt*3.2);
   }
   integrate(dt) {
-    const p=this.player; this.elapsed+=dt;
+    const p=this.player;this.previousDistance=this.distance;this.elapsed+=dt;
     const zone=ZONES.reduce((prev,z)=>p.x>=z.start?z:prev,ZONES[0]);
     const wind=Math.sin(p.x*.018+this.elapsed*.7)*.34;
     p.vx+=wind*dt; p.vy-=9.6*dt;
@@ -183,7 +196,7 @@ export class GameModel {
           this.creatorEvents.push({type:'item',item:item.type,x:item.x,y:1.05,bonus:5000});
         }else{
           this.state=item.type==='burger'?'eating':item.type==='lemon'?'lemonScene':'poop';
-          this.specialProgress=0;this.specialDuration=item.type==='lemon'?LEMON_SCENE_SECONDS:item.type==='burger'?2.15:2.55;
+          this.specialProgress=0;this.specialDuration=item.type==='lemon'?LEMON_SCENE_SECONDS:item.type==='burger'?2.15:POOP_SCENE_SECONDS;
           p.x=item.x;p.y=.76;p.vx=0;p.vy=0;p.rotation=0;this.combo=0;
           this.creatorEvents.push({type:'item',item:item.type,x:item.x,y:.9});
           return;

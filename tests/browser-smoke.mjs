@@ -105,6 +105,10 @@ try{
   assert.equal(await evaluate('window.__launchNoiseStarts'),0,'Nessun cannone nel menu');
   await clickElement('#play-button');
   await until(()=>evaluate("!document.querySelector('#loading-screen').classList.contains('visible') && !document.querySelector('#hud').classList.contains('hidden')"),'avvio');
+  await clickElement('#pause-button');
+  assert.equal(await evaluate("document.querySelector('#pause-screen').classList.contains('visible')"),true,'Pausa durante la mira');
+  await clickElement('#resume-button');
+  assert.equal(await evaluate("document.querySelector('#pause-screen').classList.contains('visible')"),false,'Ripresa della mira');
   await evaluate("document.querySelector('#action-button').click()");
   assert.equal(await evaluate("document.querySelector('#action-button').classList.contains('hidden')"),false,'Click sintetico ignorato');
   await delay(1100);

@@ -120,8 +120,15 @@ async function startGame(){
 }
 function openPanel(name){showScreen(name);}
 function notify(message){const el=$('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),1250);}
+const distanceFormat=new Intl.NumberFormat('it-IT',{minimumFractionDigits:1,maximumFractionDigits:1});
+let lastDistanceTenths=-1;
+function updateDistance(){
+  const tenths=Math.floor(game.displayDistance()*10+1e-7);
+  if(tenths===lastDistanceTenths)return;
+  lastDistanceTenths=tenths;$('distance').firstChild.nodeValue=distanceFormat.format(tenths/10);
+}
 function updateHud(){
-  setUnitValue('distance',Math.floor(game.distance),'span','m');
+  updateDistance();
   setUnitValue('speed',Math.round(Math.hypot(game.player.vx,game.player.vy)*3.6)+' ','i','km/h');
   $('bounces').textContent=game.bounces;$('attempts').textContent=Math.max(0,game.maxShots-game.shotsUsed);$('score').textContent=Math.floor(game.score).toLocaleString('it-IT');
   $('hud-best').textContent=game.best+' m';setUnitValue('menu-best',game.best+' ','em','m');
@@ -147,8 +154,12 @@ function doAction(event){
   updateHud();
 }
 function togglePause(){
-  if(game.state==='flight'){game.pause();game.stopLionMusic('paused');game.stopDiscoEffect('paused');audio.stopSpecialMusic();world.stopDiscoEffects(true);showScreen('pause');}
-  else if(game.state==='paused'){game.pause();showScreen('playing');}
+  if(screen==='playing'&&game.pause()){
+    game.stopLionMusic('paused');game.stopDiscoEffect('paused');audio.stopSpecialMusic();world.stopDiscoEffects(true);showScreen('pause');
+  }else if(screen==='pause'&&game.state==='paused'&&game.pause()){
+    if(game.state==='lemonScene')audio.playLemonTrack();
+    showScreen('playing');
+  }
 }
 function showEnd(){
   $('final-distance').textContent=Math.floor(game.distance).toLocaleString('it-IT');
@@ -228,6 +239,7 @@ function frame(now){
   if(document.hidden){requestAnimationFrame(frame);return;}
   world.observeFrame(rawDt);
   game.update(dt);drainEvents();
+  if(screen==='playing'||screen==='pause')updateDistance();
   if((screen!=='playing'||game.state!=='flight')&&audio.launchSources.size)audio.stopLaunchSound();
   if(screen==='playing')queueAchievements(achievements.checkDistance(game.distance));
   pumpAchievementBanner();

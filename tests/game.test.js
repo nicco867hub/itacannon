@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GameModel, LEMON_SCENE_SECONDS } from '../src/game.js';
+import { GameModel, LEMON_SCENE_SECONDS, POOP_SCENE_SECONDS } from '../src/game.js';
 
 function pickupStep(type,position,velocity=0){
   const game=new GameModel();
@@ -45,4 +45,32 @@ test('Lemon scene ends and signals audio stop after three seconds',()=>{
   game.update(.11);
   assert.notEqual(game.state,'lemonScene');
   assert.equal(game.creatorEvents.filter(event=>event.type==='lemonEnd').length,1);
+});
+
+test('Pause preserves the aiming and rearming states and freezes timers',()=>{
+  const game=new GameModel(),angle=game.angle;
+  game.discoRemaining=10;
+  assert.equal(game.pause(),true);assert.equal(game.state,'paused');
+  game.update(1);assert.equal(game.angle,angle);assert.equal(game.discoRemaining,10);
+  game.pause();assert.equal(game.state,'aim');
+  game.state='rearming';game.rearmProgress=.4;
+  game.pause();game.update(1);assert.equal(game.rearmProgress,.4);
+  game.pause();assert.equal(game.state,'rearming');
+});
+
+test('Distance display interpolates between physics steps without exceeding distance',()=>{
+  const game=new GameModel();game.state='flight';game.creators=[];game.items=[];
+  game.maintainCreatorStream=()=>{};game.maintainItemStream=()=>{};
+  Object.assign(game.player,{x:10,y:5,z:0,vx:30,vy:0});
+  game.distance=20.6;game.update(1/80);
+  assert.ok(game.displayDistance()>game.previousDistance);
+  assert.ok(game.displayDistance()<game.distance);
+});
+
+test('Poop scene uses the shorter duration',()=>{
+  const game=new GameModel();game.state='flight';game.creators=[];
+  game.items=[{type:'poop',x:0,y:.82,z:.65,used:false}];
+  Object.assign(game.player,{x:0,y:.76,z:0,vx:0,vy:0});game.integrate(1/120);
+  assert.equal(game.state,'poop');assert.equal(game.specialDuration,POOP_SCENE_SECONDS);
+  assert.ok(POOP_SCENE_SECONDS<2.55);
 });

@@ -73,6 +73,20 @@ test('Launch audio is never queued on a suspended clock and can be cancelled',()
   assert.ok(stopped>=4&&disconnected>=4);
 });
 
+test('Creator sounds have independent attack and release ramps',()=>{
+  const audio=new AudioManager(),ramps=[],sources=[];
+  audio.ctx={state:'running',currentTime:4,createGain:()=>({
+    gain:{setValueAtTime:(...args)=>ramps.push(['set',...args]),linearRampToValueAtTime:(...args)=>ramps.push(['ramp',...args])},
+    connect(){},disconnect(){}
+  }),createBufferSource:()=>{
+    const source={connect(){},disconnect(){},start(){}};sources.push(source);return source;
+  }};
+  audio.master={};audio.hitEffects.blur.buffer={duration:1};
+  audio.creatorHit('blur');audio.creatorHit('blur');
+  assert.equal(sources.length,2);
+  assert.deepEqual(ramps.slice(0,4),[['set',0,4],['ramp',.65,4.035],['set',.65,4.72],['ramp',0,5]]);
+});
+
 test('Runtime source has no HTML injection or code execution sinks',()=>{
   for(const name of readdirSync(new URL('../src/',import.meta.url)).filter(n=>n.endsWith('.js'))){
     const source=readFileSync(new URL('../src/'+name,import.meta.url),'utf8');

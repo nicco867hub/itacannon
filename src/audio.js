@@ -162,7 +162,7 @@ export class AudioManager {
     safeStorage.setItem('itacannon-volume',String(Math.round(this.volume*100)));
     if(this.master)this.master.gain.setTargetAtTime(this.enabled?this.volume:0,this.ctx.currentTime,.04);
     for(const track of Object.values(this.tracks))if(track.element&&!track.fadeTimer)track.element.volume=this.volume*track.level;
-    for(const voice of this.hitVoices)voice.volume=this.volume*.65;
+    for(const voice of this.hitVoices)this.updateHitVoiceVolume(voice);
   }
   toggle(){
     this.enabled=!this.enabled;
@@ -304,24 +304,38 @@ export class AudioManager {
     this.tone(659.25,.2,'sine',.06,t+.09);
     this.tone(783.99,.36,'triangle',.055,t+.18);
   }
+  updateHitVoiceVolume(voice){
+    const elapsed=Math.max(0,voice.currentTime||0),duration=voice.duration;
+    const attack=Math.min(1,elapsed/.035);
+    const release=Number.isFinite(duration)?Math.min(1,Math.max(0,duration-elapsed)/.28):1;
+    voice.volume=this.volume*.65*Math.min(attack,release);
+  }
   creatorHit(slug){
     const effect=this.hitEffects[slug];
     if(!this.enabled||!effect||(!effect.buffer&&!effect.element))return;
     if(this.ctx?.state==='running'&&effect.buffer){
       const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();
-      source.buffer=effect.buffer;gain.gain.value=.65;
+      source.buffer=effect.buffer;
+      const t=this.ctx.currentTime,duration=effect.buffer.duration;
+      const attack=Math.min(.035,duration*.18),release=Math.min(.28,duration*.3);
+      gain.gain.setValueAtTime(0,t);
+      gain.gain.linearRampToValueAtTime(.65,t+attack);
+      gain.gain.setValueAtTime(.65,t+duration-release);
+      gain.gain.linearRampToValueAtTime(0,t+duration);
       source.connect(gain);gain.connect(this.master);
       source.onended=()=>{source.disconnect();gain.disconnect();};
       source.start();return;
     }
     if(!effect.element)return;
     const voice=effect.element.cloneNode();
-    voice.volume=this.volume*.65;voice.muted=!this.enabled;
+    voice.volume=0;voice.muted=!this.enabled;
     this.hitVoices.add(voice);
-    const cleanup=()=>this.hitVoices.delete(voice);
+    let frame=0;
+    const fade=()=>{this.updateHitVoiceVolume(voice);if(!voice.paused&&!voice.ended)frame=requestAnimationFrame(fade);};
+    const cleanup=()=>{cancelAnimationFrame(frame);this.hitVoices.delete(voice);};
     voice.addEventListener('ended',cleanup,{once:true});
     voice.addEventListener('error',cleanup,{once:true});
-    void voice.play().catch(cleanup);
+    void voice.play().then(fade).catch(cleanup);
   }
   springBoing(){
     if(!this.ctx||!this.enabled)return;

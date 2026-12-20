@@ -866,8 +866,9 @@ export class WorldView {
   setPreview(){this.resetEnvironment();const a=.43;this.cannon.position.x=-2.3;this.cannon.position.y=.14;this.cannon.userData.pivot.rotation.z=a;this.player.position.set(this.cannon.position.x+.03+Math.cos(a)*CANNON_MUZZLE_OFFSET,.14+1.25+Math.sin(a)*CANNON_MUZZLE_OFFSET,this.cannon.position.z);orientPilot(this.player,a);this.player.scale.setScalar(.72);this.player.userData.head.position.y=.72;}
   update(game,dt,mode='game'){
     this.syncObjects(game,mode);
+    const state=game.state==='paused'?(game.stateBeforePause??'flight'):game.state;
     const p=game.player;
-    this.kissGuest.visible=mode==='game'&&game.state==='lemonScene';
+    this.kissGuest.visible=mode==='game'&&state==='lemonScene';
     for(const arm of this.player.userData.armPivots){arm.rotation.x=0;arm.rotation.y=0;}
     for(const forearm of this.player.userData.forearms)forearm.rotation.set(0,0,0);
     for(let i=0;i<2;i++){
@@ -875,8 +876,8 @@ export class WorldView {
       const boot=this.player.userData.boots[i];
       boot.position.set(0,-.63,.02);boot.rotation.set(0,boot.userData.side*.06,0);
     }
-    if(!(mode==='game'&&['flight','paused','over'].includes(game.state)))this.flightArmsActive=false;
-    if(mode==='game'&&(game.state==='flight'||game.state==='paused'||game.state==='over')){
+    if(!(mode==='game'&&['flight','over'].includes(state)))this.flightArmsActive=false;
+    if(mode==='game'&&(state==='flight'||state==='over')){
       this.player.position.set(p.x,p.y,this.cannon.position.z);
       const pathAngle=Math.atan2(p.vy,p.vx),bodyLag=Math.atan2(Math.sin(pathAngle-p.rotation),Math.cos(pathAngle-p.rotation));
       orientPilot(this.player,THREE.MathUtils.clamp(p.rotation,-.82,.78));
@@ -909,7 +910,7 @@ export class WorldView {
       this.foodProp.visible=false;
       this.cannon.userData.pivot.rotation.z=game.launchAngle??.55;
       this.cannon.position.x=game.cannonX-Math.exp(-game.elapsed*6)*.3;
-    }else if(mode==='game'&&game.state==='rearming'){
+    }else if(mode==='game'&&state==='rearming'){
       const t=game.rearmProgress;
       const rollEase=1-Math.pow(1-t,3),cannonTravel=(game.cannonX-game.rearmFromCannonX)*rollEase,targetAngle=game.angle*Math.PI/180;
       this.cannon.position.x=game.rearmFromCannonX+cannonTravel;this.cannon.position.y=.14+Math.sin(t*Math.PI)*.035;
@@ -939,8 +940,8 @@ export class WorldView {
       guest.userData.face.rotation.set(.025*kiss*closeness,-.18*closeness,.06*closeness);
       guest.userData.armPivots[0].rotation.z=-.42;guest.userData.armPivots[1].rotation.z=.42;
       for(const leg of guest.userData.legs)leg.rotation.set(0,0,0);
-    }else if(mode==='game'&&(game.state==='eating'||game.state==='poop')){
-      const pose=this.player.userData,eat=game.state==='eating',phase=game.specialProgress;
+    }else if(mode==='game'&&(state==='eating'||state==='poop')){
+      const pose=this.player.userData,eat=state==='eating',phase=game.specialProgress;
       const bite=BURGER_BITE_PHASES.reduce((value,at)=>{
         const t=THREE.MathUtils.clamp((phase-at+.045)/.15,0,1);
         return Math.max(value,Math.sin(t*Math.PI));
@@ -972,16 +973,16 @@ export class WorldView {
       this.player.userData.armPivots[0].scale.y=1;this.player.userData.armPivots[1].scale.y=1;
       this.player.userData.head.position.y=.72;this.player.userData.head.rotation.set(0,0,0);
       this.player.userData.armPivots[0].rotation.z=-.32;this.player.userData.armPivots[1].rotation.z=.32;
-      const aim=game.angle*Math.PI/180;this.cannon.userData.pivot.rotation.z=game.state==='aim'?aim:.66;
+      const aim=game.angle*Math.PI/180;this.cannon.userData.pivot.rotation.z=state==='aim'?aim:.66;
       this.cannon.position.x=game.cannonX;this.cannon.position.y=.14;
       for(const wheel of this.cannon.userData.wheels)wheel.rotation.z=0;
       this.foodProp.visible=false;
     }
-    const cam=this.camera,lerpFactor=1-Math.exp(-dt*5.5),inFlight=mode==='game'&&(game.state==='flight'||game.state==='paused'||game.state==='over'||game.state==='eating'||game.state==='poop'||game.state==='lemonScene');
+    const cam=this.camera,lerpFactor=1-Math.exp(-dt*5.5),inFlight=mode==='game'&&['flight','over','eating','poop','lemonScene'].includes(state);
     if(inFlight){
       const targetX=p.x+5,targetY=THREE.MathUtils.clamp(p.y+1,6,240);
       cam.position.x=THREE.MathUtils.lerp(cam.position.x,targetX,lerpFactor);cam.position.y=THREE.MathUtils.lerp(cam.position.y,targetY,lerpFactor);cam.lookAt(cam.position.x,cam.position.y,0);cam.updateMatrixWorld();
-    }else if(mode==='game'&&game.state==='rearming'){
+    }else if(mode==='game'&&state==='rearming'){
       const t=game.rearmProgress,targetX=game.player.x+5,targetY=THREE.MathUtils.clamp(game.player.y+1,6,9.5);
       cam.position.x=THREE.MathUtils.lerp(cam.position.x,targetX,lerpFactor);cam.position.y=THREE.MathUtils.lerp(cam.position.y,targetY,lerpFactor);cam.lookAt(cam.position.x,cam.position.y,0);
     }else{
@@ -994,7 +995,7 @@ export class WorldView {
     this.keyLight.target.position.set(lightX,0,0);
     this.rimLight.position.set(cam.position.x-6,10,-3);
     const shadowHeight=Math.max(0,this.player.position.y-1.3);
-    this.playerShadow.visible=mode==='game'&&['flight','paused','eating','poop','lemonScene'].includes(game.state)&&shadowHeight<18;
+    this.playerShadow.visible=mode==='game'&&['flight','eating','poop','lemonScene'].includes(state)&&shadowHeight<18;
     this.playerShadow.position.set(this.player.position.x,.184,this.player.position.z);
     const spread=1+Math.min(shadowHeight,18)*.035;
     this.playerShadow.scale.set(.65*spread,.39*spread,1);
