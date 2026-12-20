@@ -4,7 +4,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {makeDistantTerrain,makeVolcano,makeSkyDome,duneHeight} from './distant-landscape.js';
 import {seededRandom,makeFoliage,makeShrubField,placeShrubField} from './savanna-details.js';
 import { CREATORS, ZONES } from './creators.js';
-import { CANNON_MUZZLE_OFFSET, BURGER_BITE_PHASES, CREATOR_FADE_SECONDS } from './game.js';
+import { CANNON_MUZZLE_OFFSET, BURGER_BITE_PHASES, CREATOR_EXIT_SECONDS, creatorExitLift, smoothTransition } from './game.js';
 import { FrameQuality } from './frame-quality.js';
 
 const v=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
@@ -90,29 +90,6 @@ function roundedBox(width,height,depth,radius=.18){
   return roundedGeometryCache.get(key);
 }
 function softMesh(width,height,depth,material,x=0,y=0,z=0,radius=.18){return mesh(roundedBox(width,height,depth,radius),material,x,y,z);}
-function setObjectOpacity(root,opacity){
-  let entries=root.userData.fadeMaterials;
-  if(!entries&&opacity>=1)return;
-  if(!entries){
-    entries=root.userData.fadeMaterials=[];
-    const copies=new Map();
-    const copyMaterial=material=>{
-      if(!copies.has(material)){
-        const copy=material.clone();copies.set(material,copy);
-        entries.push({material:copy,opacity:copy.opacity,transparent:copy.transparent,depthWrite:copy.depthWrite});
-      }
-      return copies.get(material);
-    };
-    root.traverse(part=>{
-      if(part.material)part.material=Array.isArray(part.material)?part.material.map(copyMaterial):copyMaterial(part.material);
-    });
-  }
-  for(const entry of entries){
-    const material=entry.material,transparent=opacity<1||entry.transparent;
-    if(material.transparent!==transparent){material.transparent=transparent;material.needsUpdate=true;}
-    material.opacity=entry.opacity*opacity;material.depthWrite=opacity<1?false:entry.depthWrite;
-  }
-}
 function labelSprite(text,color='#f5f7ff'){
   const canvas=document.createElement('canvas');canvas.width=640;canvas.height=112;
   const c=canvas.getContext('2d');c.fillStyle='rgba(12,18,31,.72)';
@@ -836,20 +813,17 @@ export class WorldView {
     for(let i=0;i<game.creators.length;i++){
       const departing=mode==='game'?game.departingCreators?.[i]:null;
       const age=game.totalTime-game.departureStartedAt;
-      const fading=departing&&age<CREATOR_FADE_SECONDS;
-      const data=fading?departing:game.creators[i],view=this.creatorViews[i];
-      let opacity=1;
-      if(fading)opacity=1-THREE.MathUtils.smoothstep(age,0,CREATOR_FADE_SECONDS);
-      else if(departing&&game.departureFinal)opacity=0;
-      else if(departing&&age<CREATOR_FADE_SECONDS+.2)opacity=THREE.MathUtils.smoothstep(age,CREATOR_FADE_SECONDS,CREATOR_FADE_SECONDS+.2);
-      view.visible=opacity>.001;setObjectOpacity(view,opacity);
-      view.userData.contact.visible=view.visible;setObjectOpacity(view.userData.contact,opacity);
+      const exiting=departing&&age<CREATOR_EXIT_SECONDS;
+      const lift=exiting?creatorExitLift(age):0;
+      const data=exiting?departing:game.creators[i],view=this.creatorViews[i];
+      view.visible=!(departing&&!exiting&&game.departureFinal);
+      view.userData.contact.visible=view.visible&&!exiting;
       const gx=mode==="gallery"?130+i*2.65:data.x;
       const fallen=data.hit&&mode!=="gallery",hitAge=data.hitAtTotal==null?0:Math.max(0,game.totalTime-data.hitAtTotal);
       const fall=fallen?THREE.MathUtils.smoothstep(hitAge,0,.24):0;
       const settle=fallen&&hitAge<.36?Math.sin(hitAge*28)*.055*(1-fall):0;
       const gy=mode==="gallery"?1.19:fallen?data.y-.71*fall:data.y;
-      view.position.set(gx+.12*fall,gy,mode==="gallery"?-.5:.4*fall);
+      view.position.set(gx+.12*fall,gy+lift,mode==="gallery"?-.5:.4*fall);
       // Pitch forward toward the viewer; keep a slight three-quarter view.
       view.rotation.set(fall*1.48+settle,fall*.48,0,'YXZ');
       for(let side=0;side<2;side++){
@@ -901,11 +875,12 @@ export class WorldView {
     const state=game.state==='paused'?(game.stateBeforePause??'flight'):game.state;
     const p=game.player;
     const departureAge=game.totalTime-game.departureStartedAt;
-    const guestDeparting=game.departureType==='lemonScene'&&departureAge<CREATOR_FADE_SECONDS;
+    const guestDeparting=game.departureType==='lemonScene'&&departureAge<CREATOR_EXIT_SECONDS;
     this.kissGuest.visible=mode==='game'&&(state==='lemonScene'||guestDeparting);
     if(this.kissGuest.visible){
-      setObjectOpacity(this.kissGuest,guestDeparting?1-THREE.MathUtils.smoothstep(departureAge,0,CREATOR_FADE_SECONDS):1);
-      if(guestDeparting)this.kissGuest.position.x=game.departureX+.95;
+      if(guestDeparting){
+        this.kissGuest.position.set(game.departureX+.95,1.19+creatorExitLift(departureAge),this.cannon.position.z+.02);
+      }
     }
     for(const arm of this.player.userData.armPivots){arm.rotation.x=0;arm.rotation.y=0;}
     for(const forearm of this.player.userData.forearms)forearm.rotation.set(0,0,0);
@@ -950,10 +925,11 @@ export class WorldView {
       this.cannon.position.x=game.cannonX-Math.exp(-game.elapsed*6)*.3;
     }else if(mode==='game'&&state==='rearming'){
       const t=game.rearmProgress;
-      const rollEase=1-Math.pow(1-t,3),cannonTravel=(game.cannonX-game.rearmFromCannonX)*rollEase,targetAngle=game.angle*Math.PI/180;
-      this.cannon.position.x=game.rearmFromCannonX+cannonTravel;this.cannon.position.y=.14+Math.sin(t*Math.PI)*.035;
+      const rollEase=smoothTransition(t),cannonTravel=(game.cannonX-game.rearmFromCannonX)*rollEase,targetAngle=game.angle*Math.PI/180;
+      this.cannon.position.x=game.rearmFromCannonX+cannonTravel;this.cannon.position.y=.14+Math.sin(rollEase*Math.PI)*.035;
       this.cannon.userData.pivot.rotation.z=targetAngle;
-      for(const wheel of this.cannon.userData.wheels)wheel.rotation.z=-cannonTravel/.68;
+      this.wheelRestAngle=-cannonTravel/.68;
+      for(const wheel of this.cannon.userData.wheels)wheel.rotation.z=this.wheelRestAngle;
       this.player.position.set(this.cannon.position.x+.03+Math.cos(targetAngle)*CANNON_MUZZLE_OFFSET,this.cannon.position.y+1.25+Math.sin(targetAngle)*CANNON_MUZZLE_OFFSET,this.cannon.position.z);orientPilot(this.player,targetAngle);
       this.player.scale.setScalar(.72);
       const pose=this.player.userData;pose.head.position.y=.72;pose.head.rotation.set(0,0,0);
@@ -1012,7 +988,8 @@ export class WorldView {
       this.player.userData.armPivots[0].rotation.z=-.32;this.player.userData.armPivots[1].rotation.z=.32;
       const aim=game.angle*Math.PI/180;this.cannon.userData.pivot.rotation.z=state==='aim'?aim:.66;
       this.cannon.position.x=game.cannonX;this.cannon.position.y=.14;
-      for(const wheel of this.cannon.userData.wheels)wheel.rotation.z=0;
+      if(game.shotsUsed===0)this.wheelRestAngle=0;
+      for(const wheel of this.cannon.userData.wheels)wheel.rotation.z=this.wheelRestAngle??0;
       this.foodProp.visible=false;
     }
     const cam=this.camera,lerpFactor=1-Math.exp(-dt*5.5),inFlight=mode==='game'&&['flight','over','eating','poop','lemonScene'].includes(state);
@@ -1020,7 +997,9 @@ export class WorldView {
       const targetX=p.x+5,targetY=THREE.MathUtils.clamp(p.y+1,6,240);
       cam.position.x=THREE.MathUtils.lerp(cam.position.x,targetX,lerpFactor);cam.position.y=THREE.MathUtils.lerp(cam.position.y,targetY,lerpFactor);cam.lookAt(cam.position.x,cam.position.y,0);cam.updateMatrixWorld();
     }else if(mode==='game'&&state==='rearming'){
-      const t=game.rearmProgress,targetX=game.player.x+5,targetY=THREE.MathUtils.clamp(game.player.y+1,6,9.5);
+      const t=smoothTransition(game.rearmProgress);
+      const targetX=THREE.MathUtils.lerp(game.player.x+5,game.cannonX+5,t);
+      const targetY=THREE.MathUtils.lerp(THREE.MathUtils.clamp(game.player.y+1,6,9.5),6.2,t);
       cam.position.x=THREE.MathUtils.lerp(cam.position.x,targetX,lerpFactor);cam.position.y=THREE.MathUtils.lerp(cam.position.y,targetY,lerpFactor);cam.lookAt(cam.position.x,cam.position.y,0);
     }else{
       const targetX=mode==='gallery'?146:mode==='game'?game.cannonX+5:8,targetY=mode==='gallery'?5.2:6.2;

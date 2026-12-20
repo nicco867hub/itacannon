@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GameModel, LEMON_SCENE_SECONDS, POOP_SCENE_SECONDS } from '../src/game.js';
+import { GameModel, LEMON_SCENE_SECONDS, POOP_SCENE_SECONDS, CREATOR_EXIT_SECONDS, CREATOR_EXIT_HEIGHT, creatorExitLift, smoothTransition } from '../src/game.js';
 
 function pickupStep(type,position,velocity=0){
   const game=new GameModel();
@@ -75,7 +75,7 @@ test('Poop scene uses the shorter duration',()=>{
   assert.ok(POOP_SCENE_SECONDS<2.55);
 });
 
-test('Stopping items immediately start the previous rearm and retain nearby creators for fading',()=>{
+test('Stopping items start rearming and retain nearby creators for their exit',()=>{
   for(const shots of [1,3]){
     const game=new GameModel();game.state='lemonScene';game.specialDuration=3;game.specialProgress=0;
     game.shotsUsed=shots;game.player.x=0;
@@ -85,5 +85,25 @@ test('Stopping items immediately start the previous rearm and retain nearby crea
     assert.equal(game.departingCreators[0].x,2);assert.equal(game.departingCreators[1],null);
     assert.equal(game.departureType,'lemonScene');assert.equal(game.departureFinal,shots===3);
     assert.equal(game.creatorEvents.filter(event=>event.type==='lemonEnd').length,1);
+  }
+});
+
+test('Creator exits and cannon transitions accelerate and settle smoothly',()=>{
+  assert.equal(creatorExitLift(0),0);
+  assert.equal(creatorExitLift(CREATOR_EXIT_SECONDS),CREATOR_EXIT_HEIGHT);
+  assert.equal(creatorExitLift(CREATOR_EXIT_SECONDS*2),CREATOR_EXIT_HEIGHT);
+  assert.ok(creatorExitLift(CREATOR_EXIT_SECONDS*.25)<CREATOR_EXIT_HEIGHT*.25);
+  assert.ok(creatorExitLift(CREATOR_EXIT_SECONDS*.75)>CREATOR_EXIT_HEIGHT*.75);
+  assert.ok(smoothTransition(.001)<.00001);
+  assert.ok(1-smoothTransition(.999)<.00001);
+});
+
+test('Every stopping scene records nearby creators before rearming',()=>{
+  for(const state of ['eating','poop','lemonScene']){
+    const game=new GameModel();game.state=state;game.specialDuration=1;game.shotsUsed=1;
+    game.player.x=0;game.creators.forEach((c,i)=>{c.x=i===0?2:1000+i;});
+    game.update(1);
+    assert.equal(game.state,'rearming');assert.equal(game.departureType,state);
+    assert.equal(game.departingCreators[0].x,2);assert.equal(game.departingCreators[1],null);
   }
 });

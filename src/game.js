@@ -5,7 +5,15 @@ export const CANNON_MUZZLE_OFFSET=1.94;
 export const BURGER_BITE_PHASES=[.28,.53,.78];
 export const LEMON_SCENE_SECONDS=3;
 export const POOP_SCENE_SECONDS=1.95;
-export const CREATOR_FADE_SECONDS=.45;
+export const CREATOR_EXIT_SECONDS=.9;
+export const CREATOR_EXIT_HEIGHT=62;
+export function smoothTransition(t){
+  t=clamp(t,0,1);
+  return t*t*t*(t*(t*6-15)+10);
+}
+export function creatorExitLift(age){
+  return CREATOR_EXIT_HEIGHT*smoothTransition(age/CREATOR_EXIT_SECONDS);
+}
 const PHYSICS_STEP=1/120;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const randomBetween=(min,max)=>min+Math.random()*(max-min);
