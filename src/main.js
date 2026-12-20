@@ -9,7 +9,21 @@ const game=new GameModel(),audio=new AudioManager(),achievements=new Achievement
 const world=new WorldView($('scene'));
 let screen='home',lastState=game.state,toastTimer=0,spaceLock=false,launching=false;
 const screens={home:$('home'),achievements:$('achievements-screen'),characters:$('character-screen'),settings:$('settings-screen'),credits:$('credits-screen'),loading:$('loading-screen'),pause:$('pause-screen'),over:$('end-screen')};
-const achievementStar='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2C13.3 8.3 15.7 10.7 22 12C15.7 13.3 13.3 15.7 12 22C10.7 15.7 8.3 13.3 2 12C8.3 10.7 10.7 8.3 12 2Z"/></svg>';
+function element(tag,className='',text=''){
+  const node=document.createElement(tag);
+  if(className)node.className=className;
+  if(text)node.textContent=text;
+  return node;
+}
+function achievementStar(){
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
+  path.setAttribute('d','M12 2C13.3 8.3 15.7 10.7 22 12C15.7 13.3 13.3 15.7 12 22C10.7 15.7 8.3 13.3 2 12C8.3 10.7 10.7 8.3 12 2Z');
+  svg.append(path);return svg;
+}
+function setUnitValue(id,value,tag,unit){
+  $(''+id).replaceChildren(document.createTextNode(String(value)),element(tag,'',unit));
+}
 const achievementQueue=[];let achievementTimer=0;
 let comboTimer=0;
 const comboColors=['#55dcff','#6bf6a2','#d3f36b','#ffd166','#ff9a57','#ff648c','#e381ff','#a18bff','#63a8ff'];
@@ -32,10 +46,14 @@ function showCombo(count){
 
 function renderAchievements(){
   $('achievement-count').textContent=achievements.unlocked.size+' / '+ACHIEVEMENTS.length+' sbloccati';
-  $('achievement-list').innerHTML=ACHIEVEMENTS.map(item=>{
+  $('achievement-list').replaceChildren(...ACHIEVEMENTS.map(item=>{
     const unlocked=achievements.unlocked.has(item.id);
-    return '<article class="achievement-card '+(unlocked?'unlocked':'locked')+'"><span class="achievement-symbol" aria-hidden="true">'+(unlocked?achievementStar:'◇')+'</span><div><h3>'+item.name+'</h3><p>'+item.description+'</p></div><small>'+(unlocked?'Sbloccato':'Da sbloccare')+'</small></article>';
-  }).join('');
+    const card=element('article','achievement-card '+(unlocked?'unlocked':'locked'));
+    const symbol=element('span','achievement-symbol');symbol.setAttribute('aria-hidden','true');
+    if(unlocked)symbol.append(achievementStar());else symbol.textContent='◇';
+    const copy=element('div');copy.append(element('h3','',item.name),element('p','',item.description));
+    card.append(symbol,copy,element('small','',unlocked?'Sbloccato':'Da sbloccare'));return card;
+  }));
 }
 function queueAchievements(items){
   if(!items.length)return;
@@ -52,7 +70,12 @@ function pumpAchievementBanner(){
   },3400);
 }
 
-$('creator-grid').innerHTML=CREATORS.map((c,i)=>'<div class="creator-card" style="--card-color:'+c.color+'"><span class="creator-swatch"></span><span><b>'+c.name+'</b><small>'+c.look.summary+'</small></span><i class="card-index">'+String(i+1).padStart(2,'0')+'</i></div>').join('');
+$('creator-grid').replaceChildren(...CREATORS.map((creator,index)=>{
+  const card=element('div','creator-card');card.style.setProperty('--card-color',creator.color);
+  const copy=element('span');copy.append(element('b','',creator.name),element('small','',creator.look.summary));
+  card.append(element('span','creator-swatch'),copy,element('i','card-index',String(index+1).padStart(2,'0')));
+  return card;
+}));
 
 function updateTopButtons(){
   const playing=screen==='playing';$('pause-button').classList.toggle('hidden',!playing);$('sound-toggle').classList.toggle('hidden',playing);
@@ -96,10 +119,10 @@ async function startGame(){
 function openPanel(name){showScreen(name);}
 function notify(message){const el=$('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),1250);}
 function updateHud(){
-  $('distance').innerHTML=Math.floor(game.distance)+'<span>m</span>';
-  $('speed').innerHTML=Math.round(Math.hypot(game.player.vx,game.player.vy)*3.6)+' <i>km/h</i>';
+  setUnitValue('distance',Math.floor(game.distance),'span','m');
+  setUnitValue('speed',Math.round(Math.hypot(game.player.vx,game.player.vy)*3.6)+' ','i','km/h');
   $('bounces').textContent=game.bounces;$('attempts').textContent=Math.max(0,game.maxShots-game.shotsUsed);$('score').textContent=Math.floor(game.score).toLocaleString('it-IT');
-  $('hud-best').textContent=game.best+' m';$('menu-best').innerHTML=game.best+' <em>m</em>';
+  $('hud-best').textContent=game.best+' m';setUnitValue('menu-best',game.best+' ','em','m');
   $('energy-bar').style.width=game.energy+'%';
   $('energy-label').textContent=game.combo>1?'SPINTA · ×'+game.combo:'SPINTA';
   $('boosted-flaps').classList.toggle('hidden',game.boostedFlaps===0);

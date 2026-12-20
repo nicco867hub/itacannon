@@ -1,3 +1,5 @@
+import { safeStorage, boundedNumber } from './storage.js';
+
 const BURGER_BITE_OFFSETS=[.43,1.12,1.64];
 
 export class AudioManager {
@@ -6,8 +8,8 @@ export class AudioManager {
     this.master=null;
     this.initializing=null;
     this.enabled=true;
-    this.backgroundEnabled=localStorage.getItem('itacannon-background-music')!=='off';
-    this.volume=Number(localStorage.getItem('itacannon-volume')??65)/100;
+    this.backgroundEnabled=safeStorage.getItem('itacannon-background-music')!=='off';
+    this.volume=boundedNumber(safeStorage.getItem('itacannon-volume'),65,0,100)/100;
     this.tracks={
       lion:{file:'il-leone.mp3',level:.33},
       disco:{file:'boom-baby.mp3',level:.42},
@@ -153,8 +155,8 @@ export class AudioManager {
     });
   }
   setVolume(value){
-    this.volume=Math.max(0,Math.min(1,value));
-    localStorage.setItem('itacannon-volume',String(Math.round(this.volume*100)));
+    this.volume=boundedNumber(value,.65,0,1);
+    safeStorage.setItem('itacannon-volume',String(Math.round(this.volume*100)));
     if(this.master)this.master.gain.setTargetAtTime(this.enabled?this.volume:0,this.ctx.currentTime,.04);
     for(const track of Object.values(this.tracks))if(track.element&&!track.fadeTimer)track.element.volume=this.volume*track.level;
     for(const voice of this.hitVoices)voice.volume=this.volume*.65;
@@ -169,7 +171,7 @@ export class AudioManager {
   }
   toggleBackground(){
     this.backgroundEnabled=!this.backgroundEnabled;
-    localStorage.setItem('itacannon-background-music',this.backgroundEnabled?'on':'off');
+    safeStorage.setItem('itacannon-background-music',this.backgroundEnabled?'on':'off');
     if(this.backgroundEnabled)this.recoverPlayback();
     else this.pauseJazz();
     return this.backgroundEnabled;

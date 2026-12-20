@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { safeStorage, boundedNumber } from '../src/storage.js';
+import { GameModel } from '../src/game.js';
+import { AudioManager } from '../src/audio.js';
+import { AchievementManager } from '../src/achievements.js';
+
+test('Storage unavailable or full does not prevent play',()=>{
+  const descriptor=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){throw Error('Storage blocked');}});
+  try{
+    assert.equal(safeStorage.getItem('test'),null);
+    assert.doesNotThrow(()=>safeStorage.setItem('test','value'));
+    const game=new GameModel(),audio=new AudioManager(),achievements=new AchievementManager();
+    assert.equal(game.best,0);assert.equal(audio.volume,.65);
+    assert.equal(achievements.startRun().length,1);
+    game.launch();assert.equal(game.pulse(),true);
+    audio.setVolume(.5);audio.toggleBackground();
+  }finally{
+    if(descriptor)Object.defineProperty(globalThis,'localStorage',descriptor);
+    else delete globalThis.localStorage;
+  }
+});
+
+test('Stored values are bounded and malformed achievements are ignored',()=>{
+  assert.equal(boundedNumber('Infinity',65,0,100),65);
+  assert.equal(boundedNumber('<img>',0,0,100),0);
+  assert.equal(boundedNumber('999',0,0,100),100);
+  assert.equal(boundedNumber('-2',0,0,100),0);
+  const achievements=new AchievementManager({getItem:()=>'{'.repeat(5000),setItem(){throw Error('Full');}});
+  assert.equal(achievements.unlocked.size,0);
+  assert.equal(achievements.startRun().length,1);
+});
+
+test('Runtime source has no HTML injection or code execution sinks',()=>{
+  for(const name of readdirSync(new URL('../src/',import.meta.url)).filter(n=>n.endsWith('.js'))){
+    const source=readFileSync(new URL('../src/'+name,import.meta.url),'utf8');
+    assert.doesNotMatch(source,/\b(?:innerHTML|outerHTML|insertAdjacentHTML|eval)\b|document\.write\s*\(|new\s+Function\s*\(/,name);
+  }
+});
+
+test('Production policy and workflow restrict executable content',()=>{
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const workflow=readFileSync(new URL('../.github/workflows/pages.yml',import.meta.url),'utf8');
+  assert.match(html,/default-src 'none'/);
+  assert.match(html,/script-src 'self'/);
+  assert.match(html,/base-uri 'none'/);
+  assert.doesNotMatch(html,/'unsafe-(?:inline|eval)'/);
+  for(const line of workflow.match(/^\s*(?:-\s*)?uses:.*$/gm)??[])
+    assert.match(line,/@[a-f0-9]{40}(?:\s|$)/);
+});

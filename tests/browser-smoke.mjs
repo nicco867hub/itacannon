@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { resolve, extname, sep } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+// Run after building. Set CHROME_PATH to a local Chromium executable.
+const chrome=process.env.CHROME_PATH;
+if(!chrome||!existsSync(chrome))throw Error('Impostare CHROME_PATH su un eseguibile Chromium.');
+const root=resolve('dist'),types={'.html':'text/html','.js':'text/javascript','.css':'text/css',
+  '.mp3':'audio/mpeg','.wav':'audio/wav','.ogg':'audio/ogg','.txt':'text/plain','.svg':'image/svg+xml'};
+const server=createServer((req,res)=>{
+  try{
+    const path=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
+    if(!path.startsWith('/itacannon/'))throw Error('Path');
+    const file=resolve(root,path.slice('/itacannon/'.length)||'index.html');
+    if(!file.startsWith(root+sep)||!types[extname(file)])throw Error('Path');
+    res.writeHead(200,{'Content-Type':types[extname(file)]});res.end(readFileSync(file));
+  }catch{res.writeHead(404);res.end();}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const origin='http://127.0.0.1:'+server.address().port;
+const profile=mkdtempSync(resolve(tmpdir(),'itacannon-browser-'));
+const browser=spawn(chrome,['--headless=new','--remote-debugging-port=0','--user-data-dir='+profile,
+  '--disable-background-networking','--disable-component-update','--disable-extensions','--disable-sync',
+  '--no-first-run','--no-default-browser-check','--use-angle=swiftshader','--enable-unsafe-swiftshader','about:blank'],
+  {windowsHide:true,stdio:'ignore'});
+let socket;
+async function until(fn,description){
+  for(let i=0;i<200;i++){
+    try{const result=await fn();if(result)return result;}catch{}
+    await delay(100);
+  }
+  throw Error('Timeout: '+description);
+}
+try{
+  const port=await until(()=>existsSync(resolve(profile,'DevToolsActivePort'))&&
+    Number(readFileSync(resolve(profile,'DevToolsActivePort'),'utf8').split('\n')[0]),'Chromium');
+  const targets=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
+  socket=new WebSocket(targets.find(t=>t.type==='page').webSocketDebuggerUrl);
+  await new Promise((resolve,reject)=>{socket.onopen=resolve;socket.onerror=reject;});
+  let id=0;const pending=new Map(),violations=[],exceptions=[],requests=[],failedResponses=[];
+  socket.onmessage=({data})=>{
+    const message=JSON.parse(data);
+    if(message.id){const job=pending.get(message.id);if(job){pending.delete(message.id);message.error?job.reject(message.error):job.resolve(message.result);}return;}
+    if(message.method==='Runtime.exceptionThrown')exceptions.push(message.params.exceptionDetails.text);
+    if(message.method==='Network.requestWillBeSent')requests.push(message.params.request.url);
+    if(message.method==='Network.responseReceived'&&message.params.response.status>=400){
+      const {status,url}=message.params.response;failedResponses.push({status,path:new URL(url).pathname});
+    }
+  };
+  const send=(method,params={})=>new Promise((resolve,reject)=>{
+    const key=++id;pending.set(key,{resolve,reject});socket.send(JSON.stringify({id:key,method,params}));
+  });
+  const evaluate=async expression=>{
+    const result=await send('Runtime.evaluate',{expression,returnByValue:true,userGesture:true});
+    if(result.exceptionDetails)throw Error(result.exceptionDetails.text);
+    return result.result.value;
+  };
+  await send('Page.enable');await send('Runtime.enable');await send('Network.enable');
+  await send('Page.addScriptToEvaluateOnNewDocument',{source:
+    "window.__csp=[];document.addEventListener('securitypolicyviolation',e=>window.__csp.push(e.violatedDirective));"});
+  await send('Page.navigate',{url:origin+'/itacannon/'});
+  await until(()=>evaluate("document.querySelector('#achievement-list')?.children.length > 0"),'menu inizializzato');
+  await evaluate("document.querySelector('[data-panel=achievements]').click()");
+  assert.equal(await evaluate("document.querySelector('#achievements-screen').classList.contains('visible')"),true);
+  await evaluate("document.querySelector('#achievements-screen [data-close]').click();document.querySelector('#play-button').click()");
+  await until(()=>evaluate("!document.querySelector('#loading-screen').classList.contains('visible') && !document.querySelector('#hud').classList.contains('hidden')"),'avvio');
+  await evaluate("document.querySelector('#action-button').click()");
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space'});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space'});
+  await delay(800);
+  violations.push(...await evaluate('window.__csp'));
+  assert.deepEqual(violations,[],'Violazioni CSP');
+  assert.deepEqual(exceptions,[],'Eccezioni JavaScript');
+  assert.deepEqual(failedResponses,[],'Risposte HTTP di errore');
+  assert.deepEqual(requests.filter(url=>!url.startsWith(origin+'/')&&!url.startsWith('data:')&&!url.startsWith('blob:')),[],'Richieste esterne');
+  // Storage restrictions must not prevent the menu from loading.
+  await send('Page.addScriptToEvaluateOnNewDocument',{source:
+    "window.__storageBlockedTest=true;Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Blocked','SecurityError')}});"});
+  await send('Page.reload');
+  await until(()=>evaluate("window.__storageBlockedTest && document.querySelector('#achievement-list')?.children.length > 0"),'storage bloccato');
+  assert.deepEqual(await evaluate('window.__csp'),[]);
+  assert.deepEqual(exceptions,[]);
+  console.log('Browser smoke test superato, nessuna richiesta esterna o violazione CSP.');
+}catch(error){
+  console.error(error);throw error;
+}finally{
+  socket?.close();browser.kill();server.close();
+  await new Promise(resolve=>{if(browser.exitCode!==null)resolve();else{browser.once('exit',resolve);setTimeout(resolve,3000).unref();}});
+  if(profile.startsWith(resolve(tmpdir(),'itacannon-browser-')))try{rmSync(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});}catch{}
+}

@@ -1,4 +1,5 @@
 import { CREATORS, ZONES } from './creators.js';
+import { safeStorage, boundedNumber } from './storage.js';
 
 export const CANNON_MUZZLE_OFFSET=1.94;
 export const BURGER_BITE_PHASES=[.28,.53,.78];
@@ -13,7 +14,7 @@ export const REGENERATED_FLAP_BOOST=1.8;
 
 export class GameModel {
   constructor() {
-    this.best=Number(localStorage.getItem('itacannon-best')||0);
+    this.best=Math.floor(boundedNumber(safeStorage.getItem('itacannon-best'),0,0,1e12));
     this.reset();
   }
   reset() {
@@ -301,7 +302,7 @@ export class GameModel {
     this.state='over';
     const meters=Math.floor(this.distance);
     this.newRecord=meters>this.best;
-    if(this.newRecord){this.best=meters;localStorage.setItem('itacannon-best',String(meters));}
+    if(this.newRecord){this.best=meters;safeStorage.setItem('itacannon-best',String(meters));}
   }
 }
 

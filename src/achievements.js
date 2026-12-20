@@ -1,3 +1,5 @@
+import { safeStorage } from './storage.js';
+
 export const ACHIEVEMENTS=[
   {id:'first-run',name:'Prima Run',description:'Avvia la tua prima run.'},
   {id:'aura',name:'Avrai aura?',description:'Colpisci Pesh una volta.'},
@@ -13,12 +15,13 @@ export const ACHIEVEMENTS=[
 const STORAGE_KEY='itacannon-achievements-v1';
 
 export class AchievementManager {
-  constructor(storage=localStorage){
+  constructor(storage=safeStorage){
     this.storage=storage;
     this.unlocked=new Set();
     this.lionsThisRun=0;
     try{
-      const saved=JSON.parse(storage.getItem(STORAGE_KEY)||'[]');
+      const raw=storage.getItem(STORAGE_KEY);
+      const saved=JSON.parse(raw&&raw.length<=4096?raw:'[]');
       if(Array.isArray(saved))for(const item of ACHIEVEMENTS)if(saved.includes(item.id))this.unlocked.add(item.id);
     }catch{}
   }
