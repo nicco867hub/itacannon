@@ -114,10 +114,11 @@ function drainEvents(){
     queueAchievements(achievements.onEvent(event));
     if(event.type==='burgerBite')audio.burgerCrunch(event.index);
     if(event.type==='creator'){
+      world.clearParticlesNear(event.x,event.y);
       audio.creatorHit(event.creator.slug);
       audio.comboChime(event.combo);
       const combo=event.combo||1;$('creator-toast').textContent=combo>1?'✦ COMBO ×'+combo+' · BOOST EXTRA':'✦ '+event.creator.name;
-      notify(combo>1?'COMBO ×'+combo+' · SPINTA EXTRA':'RIMBALZO · '+event.creator.name);
+      notify(combo>1?'COMBO ×'+combo+' · SPINTA EXTRA'+(event.restoredFlaps?' · +'+event.restoredFlaps+' FLAP':''):'RIMBALZO · '+event.creator.name);
     }
     if(event.type==='item'){
       if(event.item==='burger'){world.burst(event.x,event.y,'#f1bc58');$('creator-toast').textContent='PAUSA PANINO';notify('HAMBURGER · LO DIVORA');}

@@ -346,7 +346,7 @@ export function createPlayer(){
   const root=new THREE.Group();root.name='Pilota';
   const suit=mat(palette.shirt,.54), pants=mat(palette.pants,.7), skin=mat(palette.skin,.72), dark=mat('#202d3f',.46), white=mat('#fff9ec',.35), sole=mat('#252e40',.7);
   const torso=mesh(new THREE.CapsuleGeometry(.37,.68,5,12),suit,0,0,0);torso.scale.set(1,.92,.78);root.add(torso);
-  const belt=mesh(new THREE.TorusGeometry(.34,.045,7,18),mat('#f2bb5e',.4,.15),0,-.31,.02);belt.rotation.x=Math.PI/2;root.add(belt);
+  const belt=mesh(new THREE.TorusGeometry(.35,.028,10,36),mat('#f2bb5e',.4,.15),0,-.31,0);belt.rotation.x=Math.PI/2;belt.scale.set(1.05,.82,1);root.add(belt);
   const head=new THREE.Group();head.position.set(0,.72,.01);root.add(head);
   head.add(mesh(new THREE.SphereGeometry(.48,20,16),skin,0,0,0));
   head.add(mesh(new THREE.SphereGeometry(.12,12,10),skin,-.45,-.04,0));head.add(mesh(new THREE.SphereGeometry(.12,12,10),skin,.45,-.04,0));
@@ -830,15 +830,17 @@ export class WorldView {
       const pose=this.player.userData;
       const flap=game.flap;
       const fall=THREE.MathUtils.clamp(-p.vy/18,0,1),t=game.elapsed;
-      const swing=(side)=>Math.sin(t*4.1+side*2.15)*(.32+.38*fall)+Math.sin(t*7.2+side*1.7)*.09;
       this.player.scale.setScalar(1.05);
       pose.armPivots[0].position.z=.06;pose.armPivots[1].position.z=.06;
       pose.armPivots[0].scale.y=1;pose.armPivots[1].scale.y=1;
       for(let side=0;side<2;side++){
-        const sign=side===0?-1:1,stroke=swing(side);
-        pose.armPivots[side].rotation.z=sign*(.86+fall*.3+stroke+flap*.7)+bodyLag*.16;
-        pose.armPivots[side].rotation.x=Math.sin(t*3.4+side*2)*(.16+.27*fall);
-        pose.forearms[side].rotation.z=-sign*(.16+fall*.26+Math.sin(t*5.2+side*2)*.14);
+        const sign=side===0?-1:1,phase=t*8.6+side*Math.PI;
+        const arm=pose.armPivots[side],elbow=pose.forearms[side];
+        // Alternating circles in the shoulder plane, with the elbows following.
+        arm.rotation.set(phase+.24*Math.sin(t*3.7+side)+sign*flap*.55+bodyLag*.2,
+          sign*.12*Math.sin(phase),sign*(.62+.14*fall+.1*Math.sin(phase)));
+        elbow.rotation.set(-.3-.18*fall+.12*Math.cos(phase),0,-sign*(.2+.12*Math.sin(phase)));
+
       }
       pose.legs[0].rotation.z=-.35+bodyLag*.28+Math.sin(game.elapsed*5+p.spin)*.25;pose.legs[1].rotation.z=.35+bodyLag*.28-Math.sin(game.elapsed*5+p.spin)*.25;
       for(const boot of pose.boots)boot.rotation.x=.35+fall*.15;
@@ -969,6 +971,14 @@ export class WorldView {
     this.skyDome.material.uniforms.zenith.value.copy(this.scene.background).convertLinearToSRGB();
     this.terrainRidges.material.color.copy(this.ground.material.color);
     this.renderer.render(this.scene,this.camera);
+  }
+  clearParticlesNear(x,y){
+    for(let i=this.particles.length-1;i>=0;i--){
+      const p=this.particles[i],position=p.mesh.position;
+      if(Math.hypot(position.x-x,position.y-y)>6)continue;
+      this.world.remove(p.mesh);p.mesh.geometry.dispose();p.mesh.material.dispose();
+      this.particles.splice(i,1);
+    }
   }
   burst(x,y,color){
     const material=mat(color,.34,.05,{emissive:color,emissiveIntensity:.65});
