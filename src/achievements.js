@@ -1,0 +1,52 @@
+export const ACHIEVEMENTS=[
+  {id:'first-run',name:'Prima Run',description:'Avvia la tua prima run.'},
+  {id:'aura',name:'Avrai aura?',description:'Colpisci Pesh una volta.'},
+  {id:'trimon',name:'Trimon',description:'Colpisci TheRealMarza una volta.'},
+  {id:'compilation',name:'Compilation',description:'Raccogli il limone una volta.'},
+  {id:'lion',name:'Il leone',description:'Raccogli il leone una volta.'},
+  {id:'supreme',name:'Cannoniere Supremo',description:'Fai 5.000 punti in una singola run.'},
+  {id:'cannon-king',name:'Il Re Cannoniere',description:'Fai 10.000 punti in una singola run.'},
+  {id:'lion-king',name:'Il Re Leone',description:'Raccogli due leoni nella stessa run.'}
+];
+
+const STORAGE_KEY='itacannon-achievements-v1';
+
+export class AchievementManager {
+  constructor(storage=localStorage){
+    this.storage=storage;
+    this.unlocked=new Set();
+    this.lionsThisRun=0;
+    try{
+      const saved=JSON.parse(storage.getItem(STORAGE_KEY)||'[]');
+      if(Array.isArray(saved))for(const item of ACHIEVEMENTS)if(saved.includes(item.id))this.unlocked.add(item.id);
+    }catch{}
+  }
+  unlock(id){
+    const item=ACHIEVEMENTS.find(a=>a.id===id);
+    if(!item||this.unlocked.has(id))return [];
+    this.unlocked.add(id);
+    try{this.storage.setItem(STORAGE_KEY,JSON.stringify([...this.unlocked]));}catch{}
+    return [item];
+  }
+  startRun(){
+    this.lionsThisRun=0;
+    return this.unlock('first-run');
+  }
+  onEvent(event){
+    if(event.type==='creator'){
+      if(event.creator.slug==='pesh')return this.unlock('aura');
+      if(event.creator.slug==='therealmarza')return this.unlock('trimon');
+    }
+    if(event.type==='item'){
+      if(event.item==='lemon')return this.unlock('compilation');
+      if(event.item==='lion'){
+        this.lionsThisRun++;
+        return [...this.unlock('lion'),...(this.lionsThisRun>=2?this.unlock('lion-king'):[])];
+      }
+    }
+    return [];
+  }
+  checkScore(score){
+    return [...(score>=5000?this.unlock('supreme'):[]),...(score>=10000?this.unlock('cannon-king'):[])];
+  }
+}

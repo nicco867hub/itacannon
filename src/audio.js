@@ -1,0 +1,455 @@
+const BURGER_BITE_OFFSETS=[.43,1.12,1.64];
+
+export class AudioManager {
+  constructor(){
+    this.ctx=null;
+    this.master=null;
+    this.initializing=null;
+    this.enabled=true;
+    this.backgroundEnabled=localStorage.getItem('itacannon-background-music')!=='off';
+    this.volume=Number(localStorage.getItem('itacannon-volume')??65)/100;
+    this.tracks={
+      lion:{file:'public-lion.wav',level:.33},
+      disco:{file:'public-disco.wav',level:.42},
+      lemon:{file:'public-lemon.wav',level:.35},
+      jazz:{file:'chill-jazz.wav',level:.24}
+    };
+    this.fartBuffer=null;
+    this.crunchBuffer=null;
+    this.chewingSample={};
+    this.mouthClips=[];
+    this.burgerLevels=BURGER_BITE_OFFSETS.map(()=>.16);
+    this.hitEffects={
+      blur:{file:'public-hit-blur.wav'},
+      pesh:{file:'public-hit-pesh.wav'},
+      therealmarza:{file:'public-hit-therealmarza.wav'},
+      cicciogamer89:{file:'public-hit-cicciogamer89.wav'},
+      favij:{file:'public-hit-favij.wav'},
+      j0k3r:{file:'public-hit-j0k3r.wav'},
+      'dario-moccia':{file:'public-hit-dario-moccia.wav'}
+    };
+    this.hitVoices=new Set();
+    this.activeSpecial=null;
+    this.jazzStarting=null;
+    this.jazzLastTime=null;
+    this.jazzStalledChecks=0;
+    this.jazzAttempt=0;
+    this.jazzStartAt=0;
+    this.contextWasRunning=false;
+    this.specialStarting=null;
+    this.lastContextTime=null;
+    this.stalledChecks=0;
+    this.contextRepair=null;
+  }
+  async init(onProgress=()=>{}){
+    const total=Object.keys(this.tracks).length+2+Object.keys(this.hitEffects).length;
+    onProgress(this.initializing?this.loadedTracks??0:0,total);
+    if(!this.initializing){
+      const Ctx=window.AudioContext||window.webkitAudioContext;
+      if(Ctx){
+        this.ctx=new Ctx();
+        this.master=this.ctx.createGain();
+        this.master.gain.value=this.enabled?this.volume:0;
+        this.master.connect(this.ctx.destination);
+        this.ctx.addEventListener('statechange',()=>{
+          if(this.ctx.state==='running'){this.contextWasRunning=true;this.ensureJazz();}
+        });
+        this.contextWasRunning=this.ctx.state==='running';
+      }
+      const base=import.meta.env?.BASE_URL??'./';
+      this.loadedTracks=0;
+      const musicLoads=Object.values(this.tracks).map(async track=>{
+        const url=base+'assets/audio/'+track.file;
+        track.token=0;track.element=new Audio(url);
+        track.element.preload='auto';track.element.volume=this.volume*track.level;
+        track.element.muted=!this.enabled;track.element.load();
+        if(track===this.tracks.jazz){
+          track.element.loop=true;
+          track.element.addEventListener('pause',()=>{setTimeout(()=>this.ensureJazz(),150);});
+          track.element.addEventListener('ended',()=>this.ensureJazz());
+        }
+        await this.loadTrackBuffer(track,url);
+        onProgress(++this.loadedTracks,total);
+      });
+      const chewingLoad=this.loadTrackBuffer(this.chewingSample,base+'assets/audio/public-chew.wav')
+        .then(()=>{this.prepareBurgerLevels();onProgress(++this.loadedTracks,total);});
+      const mouthLoad=this.loadMouthClips(base+'assets/audio/public-mouth.wav')
+        .catch(()=>{})
+        .then(()=>onProgress(++this.loadedTracks,total));
+      const hitLoads=Object.values(this.hitEffects).map(async effect=>{
+        const url=base+'assets/audio/'+effect.file;
+        effect.element=new Audio(url);effect.element.preload='auto';
+        await this.loadTrackBuffer(effect,url);
+        onProgress(++this.loadedTracks,total);
+      });
+      this.initializing=Promise.all([...musicLoads,chewingLoad,mouthLoad,...hitLoads]);
+    }
+    if(this.ctx?.state==='suspended'){try{await this.ctx.resume();}catch{}}
+    await this.initializing;
+    onProgress(total,total);
+    this.ensureJazz();
+  }
+  async loadTrackBuffer(track,url){
+    if(!this.ctx)return;
+    try{
+      const response=await fetch(url);
+      if(response.ok)track.buffer=await this.ctx.decodeAudioData(await response.arrayBuffer());
+    }catch{track.buffer=null;}
+  }
+  prepareBurgerLevels(){
+    const buffer=this.chewingSample.buffer;
+    if(!buffer)return;
+    const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i));
+    this.burgerLevels=BURGER_BITE_OFFSETS.map(offset=>{
+      const first=Math.floor(offset*buffer.sampleRate),length=Math.floor(.21*buffer.sampleRate);
+      let sum=0,peak=0,count=0;
+      for(let i=0;i<length;i+=8){
+        for(const channel of channels){
+          const value=channel[first+i]||0;
+          sum+=value*value;peak=Math.max(peak,Math.abs(value));count++;
+        }
+      }
+      const rms=Math.sqrt(sum/Math.max(1,count));
+      return Math.min(.4,.014/Math.max(rms,.001),.12/Math.max(peak,.001));
+    });
+  }
+  async loadMouthClips(url){
+    const sample={};
+    await this.loadTrackBuffer(sample,url);
+    if(!sample.buffer||!this.ctx)return;
+    const buffer=sample.buffer,rate=buffer.sampleRate;
+    const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i));
+    const length=Math.floor(rate*.34),limit=Math.min(buffer.duration- .4,30);
+    const candidates=[];
+    for(let start=.2;start<limit;start+=.16){
+      const first=Math.floor(start*rate);let sum=0,peak=0,count=0;
+      for(let i=0;i<length;i+=8){
+        let value=0;for(const channel of channels)value+=channel[first+i]||0;
+        value/=channels.length;sum+=value*value;peak=Math.max(peak,Math.abs(value));count++;
+      }
+      const rms=Math.sqrt(sum/count);
+      if(rms>.0015&&peak>rms*1.25)candidates.push({first,start,rms,peak});
+    }
+    if(!candidates.length)return;
+    const sorted=candidates.map(c=>c.rms).sort((a,b)=>a-b),target=sorted[Math.floor(sorted.length*.6)];
+    candidates.sort((a,b)=>Math.abs(Math.log(a.rms/target))-Math.abs(Math.log(b.rms/target)));
+    const chosen=[];
+    for(const c of candidates){
+      if(chosen.every(other=>Math.abs(other.start-c.start)>1.1))chosen.push(c);
+      if(chosen.length===3)break;
+    }
+    this.mouthClips=chosen.map(c=>{
+      const clip=this.ctx.createBuffer(1,length,rate),out=clip.getChannelData(0);
+      let previous=0,sum=0,peak=0;
+      for(let i=0;i<length;i++){
+        let value=0;for(const channel of channels)value+=channel[c.first+i]||0;
+        value/=channels.length;
+        const filtered=value-previous*.96;previous=value;
+        out[i]=filtered;sum+=filtered*filtered;peak=Math.max(peak,Math.abs(filtered));
+      }
+      const gain=Math.min(.65/Math.max(peak,.001),.045/Math.max(Math.sqrt(sum/length),.001));
+      for(let i=0;i<length;i++)out[i]*=gain;
+      return clip;
+    });
+  }
+  setVolume(value){
+    this.volume=Math.max(0,Math.min(1,value));
+    localStorage.setItem('itacannon-volume',String(Math.round(this.volume*100)));
+    if(this.master)this.master.gain.setTargetAtTime(this.enabled?this.volume:0,this.ctx.currentTime,.04);
+    for(const track of Object.values(this.tracks))if(track.element&&!track.fadeTimer)track.element.volume=this.volume*track.level;
+    for(const voice of this.hitVoices)voice.volume=this.volume*.65;
+  }
+  toggle(){
+    this.enabled=!this.enabled;
+    if(this.master)this.master.gain.setTargetAtTime(this.enabled?this.volume:0,this.ctx.currentTime,.05);
+    for(const track of Object.values(this.tracks))if(track.element)track.element.muted=!this.enabled;
+    for(const voice of this.hitVoices)voice.muted=!this.enabled;
+    if(this.enabled)this.ensureJazz();
+    return this.enabled;
+  }
+  toggleBackground(){
+    this.backgroundEnabled=!this.backgroundEnabled;
+    localStorage.setItem('itacannon-background-music',this.backgroundEnabled?'on':'off');
+    if(this.backgroundEnabled)this.recoverPlayback();
+    else this.pauseJazz();
+    return this.backgroundEnabled;
+  }
+  recoverPlayback(){
+    if(!this.initializing){void this.init().catch(()=>{});return;}
+    this.ensureJazz();
+    if(this.ctx&&this.ctx.state!=='running'&&this.ctx.state!=='closed'){
+      void this.ctx.resume().then(()=>{this.ensureSpecial();this.ensureJazz();}).catch(()=>{});
+    }else{this.ensureSpecial();this.ensureJazz();}
+  }
+  maintainPlayback(){
+    if(!this.initializing)return;
+    const jazz=this.tracks.jazz.element;
+    if(this.enabled&&this.backgroundEnabled&&!this.activeSpecial&&jazz){
+      const time=jazz.currentTime;
+      this.jazzStalledChecks=!jazz.paused&&time===this.jazzLastTime?this.jazzStalledChecks+1:0;
+      this.jazzLastTime=time;
+      const startStuck=this.jazzStarting&&performance.now()-this.jazzStartAt>8000;
+      if(this.jazzStalledChecks>=3||jazz.error||startStuck){
+        this.jazzStalledChecks=0;this.jazzLastTime=null;this.jazzAttempt++;
+        this.jazzStarting=null;
+        jazz.pause();jazz.load();
+      }
+      this.ensureJazz();
+    }
+    if(this.contextWasRunning&&this.ctx&&this.ctx.state!=='running'&&this.ctx.state!=='closed'){
+      this.recoverPlayback();return;
+    }
+    if(this.ctx?.state==='running'){
+      const time=this.ctx.currentTime;
+      this.stalledChecks=time===this.lastContextTime?this.stalledChecks+1:0;
+      this.lastContextTime=time;
+      if(this.stalledChecks>=2&&!this.contextRepair){
+        this.stalledChecks=0;
+        this.contextRepair=this.ctx.suspend().then(()=>this.ctx.resume())
+          .then(()=>{this.ensureSpecial();this.ensureJazz();})
+          .catch(()=>{}).finally(()=>{this.contextRepair=null;});
+        return;
+      }
+    }else if(this.ctx)return;
+    this.ensureSpecial();this.ensureJazz();
+  }
+  tone(freq,duration,type='sine',gain=.2,when,endFreq){
+    if(!this.ctx||!this.master||!this.enabled)return;
+    const t=when??this.ctx.currentTime,osc=this.ctx.createOscillator(),amp=this.ctx.createGain();
+    osc.type=type;
+    osc.frequency.setValueAtTime(freq,t);
+    if(endFreq)osc.frequency.exponentialRampToValueAtTime(Math.max(25,endFreq),t+duration);
+    amp.gain.setValueAtTime(.0001,t);
+    amp.gain.exponentialRampToValueAtTime(gain,t+.015);
+    amp.gain.exponentialRampToValueAtTime(.0001,t+duration);
+    osc.connect(amp);amp.connect(this.master);
+    osc.onended=()=>{osc.disconnect();amp.disconnect();};
+    osc.start(t);osc.stop(t+duration+.03);
+  }
+  launch(){
+    if(!this.ctx||!this.enabled)return;
+    const t=this.ctx.currentTime;
+    this.tone(138,.4,'sawtooth',.2,t,48);
+    this.tone(480,.23,'triangle',.13,t+.02,95);
+  }
+  flap(){this.tone(600,.09,'triangle',.045,undefined,260);}
+  achievementUnlocked(){
+    if(this.ctx?.state!=='running'||!this.enabled)return;
+    const t=this.ctx.currentTime;
+    this.tone(523.25,.18,'sine',.065,t);
+    this.tone(659.25,.2,'sine',.06,t+.09);
+    this.tone(783.99,.36,'triangle',.055,t+.18);
+  }
+  creatorHit(slug){
+    const effect=this.hitEffects[slug];
+    if(!this.enabled||!effect||(!effect.buffer&&!effect.element))return;
+    if(this.ctx?.state==='running'&&effect.buffer){
+      const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();
+      source.buffer=effect.buffer;gain.gain.value=.65;
+      source.connect(gain);gain.connect(this.master);
+      source.onended=()=>{source.disconnect();gain.disconnect();};
+      source.start();return;
+    }
+    if(!effect.element)return;
+    const voice=effect.element.cloneNode();
+    voice.volume=this.volume*.65;voice.muted=!this.enabled;
+    this.hitVoices.add(voice);
+    const cleanup=()=>this.hitVoices.delete(voice);
+    voice.addEventListener('ended',cleanup,{once:true});
+    voice.addEventListener('error',cleanup,{once:true});
+    void voice.play().catch(cleanup);
+  }
+  springBoing(){
+    if(!this.ctx||!this.enabled)return;
+    const t=this.ctx.currentTime;
+    this.tone(230,.32,'sine',.105,t,720);
+    this.tone(720,.29,'triangle',.09,t+.045,185);
+    this.tone(360,.26,'sine',.045,t+.19,540);
+  }
+  poopSplat(){
+    if(!this.ctx||!this.enabled)return;
+    if(!this.fartBuffer){
+      const rate=this.ctx.sampleRate,duration=.78,length=Math.floor(rate*duration);
+      this.fartBuffer=this.ctx.createBuffer(1,length,rate);
+      const data=this.fartBuffer.getChannelData(0);let phase=0;
+      for(let i=0;i<length;i++){
+        const t=i/rate,u=t/duration;
+        const pitch=88-39*u+21*Math.sin(2*Math.PI*(29*t-7*t*t))+7*Math.sin(2*Math.PI*51*t);
+        phase+=2*Math.PI*pitch/rate;
+        const buzz=Math.tanh(2.5*(Math.sin(phase)+.42*Math.sin(2*phase)+.17*Math.sin(3*phase)));
+        const flutter=.62+.38*Math.sin(2*Math.PI*(13*t-4*t*t))**2;
+        const envelope=Math.min(1,t/.025)*Math.min(1,(duration-t)/.2)*(1-.3*u);
+        data[i]=.7*envelope*flutter*(.82*buzz+.18*(Math.random()*2-1));
+      }
+    }
+    const t=this.ctx.currentTime,source=this.ctx.createBufferSource(),filter=this.ctx.createBiquadFilter(),amp=this.ctx.createGain();
+    source.buffer=this.fartBuffer;source.playbackRate.value=.96+Math.random()*.08;
+    filter.type='lowpass';filter.frequency.setValueAtTime(850,t);filter.frequency.exponentialRampToValueAtTime(320,t+.7);filter.Q.value=.8;
+    amp.gain.value=.3;source.connect(filter);filter.connect(amp);amp.connect(this.master);
+    source.onended=()=>{source.disconnect();filter.disconnect();amp.disconnect();};source.start(t);
+  }
+  burgerCrunch(index=0){
+    if(!this.ctx||!this.enabled)return;
+    if(this.chewingSample.buffer){
+      const biteIndex=index%BURGER_BITE_OFFSETS.length,offset=BURGER_BITE_OFFSETS[biteIndex],biteLevel=this.burgerLevels[biteIndex];
+      const source=this.ctx.createBufferSource(),amp=this.ctx.createGain(),filter=this.ctx.createBiquadFilter(),t=this.ctx.currentTime,duration=.21;
+      source.buffer=this.chewingSample.buffer;
+      filter.type='lowpass';filter.frequency.value=2200;filter.Q.value=.65;
+      amp.gain.setValueAtTime(0,t);amp.gain.linearRampToValueAtTime(biteLevel,t+.012);
+      amp.gain.setValueAtTime(biteLevel,t+duration-.065);amp.gain.linearRampToValueAtTime(0,t+duration);
+      source.connect(filter);filter.connect(amp);amp.connect(this.master);
+      source.onended=()=>{source.disconnect();filter.disconnect();amp.disconnect();};
+      source.start(t,offset,duration);
+      if(this.mouthClips.length){
+        const chew=this.ctx.createBufferSource(),tone=this.ctx.createBiquadFilter(),level=this.ctx.createGain(),start=t+.13;
+        chew.buffer=this.mouthClips[index%this.mouthClips.length];
+        chew.playbackRate.value=[.97,1.03,.94][index%3];
+        tone.type='lowpass';tone.frequency.value=1700;tone.Q.value=.6;
+        level.gain.setValueAtTime(0,start);level.gain.linearRampToValueAtTime(.24,start+.035);
+        level.gain.setValueAtTime(.24,start+.22);level.gain.linearRampToValueAtTime(0,start+.33);
+        chew.connect(tone);tone.connect(level);level.connect(this.master);
+        chew.onended=()=>{chew.disconnect();tone.disconnect();level.disconnect();};
+        chew.start(start);chew.stop(start+.34);
+      }
+      return;
+    }
+    if(!this.crunchBuffer){
+      const rate=this.ctx.sampleRate,duration=.23,length=Math.floor(rate*duration);
+      this.crunchBuffer=this.ctx.createBuffer(1,length,rate);
+      const data=this.crunchBuffer.getChannelData(0);let low=0;
+      const cracks=[.005,.031,.061,.092,.127,.164];
+      for(let i=0;i<length;i++){
+        const t=i/rate,noise=Math.random()*2-1;
+        low=.72*low+.28*noise;
+        let envelope=0;
+        for(let j=0;j<cracks.length;j++){
+          const age=t-cracks[j];
+          if(age>=0)envelope+=Math.min(1,age/.0015)*Math.exp(-age*(100-j*7))*(1-j*.09);
+        }
+        data[i]=Math.min(1,envelope)*(.72*(noise-low)+.28*low)*Math.min(1,(duration-t)/.025);
+      }
+    }
+    const source=this.ctx.createBufferSource(),filter=this.ctx.createBiquadFilter(),amp=this.ctx.createGain();
+    source.buffer=this.crunchBuffer;source.playbackRate.value=.9+Math.random()*.2;
+    filter.type='lowpass';filter.frequency.value=2400;filter.Q.value=.7;
+    amp.gain.value=.14;source.connect(filter);filter.connect(amp);amp.connect(this.master);
+    source.onended=()=>{source.disconnect();filter.disconnect();amp.disconnect();};source.start();
+  }
+  end(){this.tone(320,.3,'triangle',.08,undefined,145);}
+  playLionTrack(){return this.startSpecial('lion');}
+  playDiscoTrack(){return this.startSpecial('disco');}
+  playLemonTrack(){return this.startSpecial('lemon');}
+  startSpecial(name){
+    const pending=this.playTrack(name).catch(()=>false);
+    this.specialStarting=pending;
+    pending.finally(()=>{if(this.specialStarting===pending)this.specialStarting=null;});
+    return pending;
+  }
+  ensureSpecial(){
+    if(!this.activeSpecial||this.specialStarting)return;
+    const track=this.tracks[this.activeSpecial];
+    if(!track.source&&(!track.element||track.element.paused))this.startSpecial(this.activeSpecial);
+  }
+  stopLionTrack(){this.stopTrack('lion');this.ensureJazz();}
+  stopDiscoTrack(){this.stopTrack('disco');this.ensureJazz();}
+  stopLemonTrack(){this.stopTrack('lemon');this.ensureJazz();}
+  stopSpecialMusic(){for(const name of ['lion','disco','lemon'])this.stopTrack(name);this.ensureJazz();}
+  ensureJazz(){
+    const track=this.tracks.jazz;
+    const element=track.element;
+    if(!this.enabled||!this.backgroundEnabled||!this.initializing||this.activeSpecial||!element||!element.paused||this.jazzStarting)return;
+    element.loop=true;element.muted=false;element.volume=this.volume*track.level;
+    const attempt=++this.jazzAttempt;
+    this.jazzStartAt=performance.now();
+    let playing;
+    try{playing=element.play();}catch{return;}
+    const starting=Promise.resolve(playing).then(()=>{
+      if(!this.enabled||!this.backgroundEnabled||this.activeSpecial)element.pause();
+    }).catch(()=>{}).finally(()=>{if(this.jazzAttempt===attempt)this.jazzStarting=null;});
+    this.jazzStarting=starting;
+  }
+  pauseJazz(){
+    const track=this.tracks.jazz;
+    this.jazzAttempt++;this.jazzStarting=null;this.jazzLastTime=null;this.jazzStalledChecks=0;
+    track.token=(track.token??0)+1;
+    if(track.source&&this.ctx){
+      track.offset=((track.offset??0)+Math.max(0,this.ctx.currentTime-track.startedAt))%track.buffer.duration;
+      const source=track.source;
+      track.source=null;track.gain=null;
+      try{source.stop();}catch{}
+    }
+    if(track.element)track.element.pause();
+  }
+  async playTrack(name){
+    if(name==='jazz'&&(!this.enabled||!this.backgroundEnabled||this.activeSpecial))return false;
+    if(name!=='jazz'){
+      for(const special of ['lion','disco','lemon'])this.stopTrack(special);
+      this.activeSpecial=name;
+      this.pauseJazz();
+    }
+    const track=this.tracks[name],token=++track.token;
+    if(this.ctx?.state==='suspended'){try{await this.ctx.resume();}catch{}}
+    if(token!==track.token||(name==='jazz'&&this.activeSpecial))return false;
+    if(this.ctx?.state==='running'&&track.buffer){
+      const source=this.ctx.createBufferSource(),gain=this.ctx.createGain(),t=this.ctx.currentTime;
+      source.buffer=track.buffer;source.loop=true;
+      gain.gain.setValueAtTime(.0001,t);gain.gain.linearRampToValueAtTime(track.level,t+.15);
+      source.connect(gain);gain.connect(this.master);
+      track.source=source;track.gain=gain;
+      source.onended=()=>{
+        const wasCurrent=track.source===source;
+        if(wasCurrent){track.source=null;track.gain=null;}
+        source.disconnect();gain.disconnect();
+        if(wasCurrent){
+          if(name==='jazz')this.ensureJazz();
+          else this.ensureSpecial();
+        }
+      };
+      if(name==='jazz'){
+        track.startedAt=t;source.start(t,track.offset??0);
+      }else source.start();
+      return true;
+    }
+    if(!track.element)return false;
+    try{
+      if(name!=='jazz'&&track.element.readyState>0)track.element.currentTime=0;
+      track.element.volume=this.volume*track.level;
+      track.element.loop=true;
+      await track.element.play();
+      if(token!==track.token){
+        if(name==='jazz'&&(!this.backgroundEnabled||this.activeSpecial))track.element.pause();
+        return false;
+      }
+      return true;
+    }catch{return false;}
+  }
+  stopTrack(name,immediate=true){
+    const track=this.tracks[name];
+    if(this.activeSpecial===name)this.activeSpecial=null;
+    track.token=(track.token??0)+1;
+    const source=track.source,gain=track.gain,t=this.ctx?.currentTime??0;
+    track.source=null;track.gain=null;
+    if(source){
+      try{
+        gain.gain.cancelScheduledValues(t);
+        if(immediate){gain.gain.setValueAtTime(0,t);source.stop(t);}
+        else{gain.gain.setTargetAtTime(0,t,.07);source.stop(t+.35);}
+      }catch{try{source.stop();}catch{}}
+    }
+    if(track.fadeTimer){clearInterval(track.fadeTimer);track.fadeTimer=null;}
+    const element=track.element;
+    if(!element)return;
+    if(immediate){element.pause();if(element.readyState>0)element.currentTime=0;element.volume=this.volume*track.level;}
+    else if(!element.paused){
+      const initial=element.volume,start=performance.now();
+      track.fadeTimer=setInterval(()=>{
+        const progress=Math.min(1,(performance.now()-start)/420);
+        element.volume=initial*(1-progress);
+        if(progress>=1){
+          clearInterval(track.fadeTimer);track.fadeTimer=null;
+          element.pause();if(element.readyState>0)element.currentTime=0;element.volume=this.volume*track.level;
+        }
+      },30);
+    }
+  }
+}

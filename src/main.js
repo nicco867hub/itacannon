@@ -1,0 +1,178 @@
+import { GameModel, REGENERATED_FLAP_BOOST } from './game.js';
+import { WorldView } from './scene.js';
+import { CREATORS } from './creators.js';
+import { AudioManager } from './audio.js';
+import { ACHIEVEMENTS, AchievementManager } from './achievements.js';
+
+const $=id=>document.getElementById(id);
+const game=new GameModel(),audio=new AudioManager(),achievements=new AchievementManager();
+const world=new WorldView($('scene'));
+let screen='home',lastState=game.state,toastTimer=0,spaceLock=false,launching=false;
+const screens={home:$('home'),achievements:$('achievements-screen'),characters:$('character-screen'),settings:$('settings-screen'),credits:$('credits-screen'),loading:$('loading-screen'),pause:$('pause-screen'),over:$('end-screen')};
+const achievementQueue=[];let achievementTimer=0;
+
+function renderAchievements(){
+  $('achievement-count').textContent=achievements.unlocked.size+' / '+ACHIEVEMENTS.length+' sbloccati';
+  $('achievement-list').innerHTML=ACHIEVEMENTS.map(item=>{
+    const unlocked=achievements.unlocked.has(item.id);
+    return '<article class="achievement-card '+(unlocked?'unlocked':'locked')+'"><span class="achievement-symbol" aria-hidden="true">'+(unlocked?'✦':'◇')+'</span><div><h3>'+item.name+'</h3><p>'+item.description+'</p></div><small>'+(unlocked?'Sbloccato':'Da sbloccare')+'</small></article>';
+  }).join('');
+}
+function queueAchievements(items){
+  if(!items.length)return;
+  achievementQueue.push(...items);renderAchievements();pumpAchievementBanner();
+}
+function pumpAchievementBanner(){
+  if(achievementTimer||!achievementQueue.length||!['playing','over'].includes(screen))return;
+  const banner=$('achievement-banner');$('achievement-banner-name').textContent=achievementQueue.shift().name;
+  banner.classList.add('show');
+  audio.achievementUnlocked();
+  achievementTimer=setTimeout(()=>{
+    banner.classList.remove('show');
+    achievementTimer=setTimeout(()=>{achievementTimer=0;pumpAchievementBanner();},260);
+  },3400);
+}
+
+$('creator-grid').innerHTML=CREATORS.map((c,i)=>'<div class="creator-card" style="--card-color:'+c.color+'"><span class="creator-swatch"></span><span><b>'+c.name+'</b><small>'+c.look.summary+'</small></span><i class="card-index">'+String(i+1).padStart(2,'0')+'</i></div>').join('');
+
+function updateTopButtons(){
+  const playing=screen==='playing';$('pause-button').classList.toggle('hidden',!playing);$('sound-toggle').classList.toggle('hidden',playing);
+}
+function updateAudioButtons(){
+  const music=$('music-toggle'),sound=$('sound-toggle');
+  music.setAttribute('aria-pressed',String(audio.backgroundEnabled));
+  music.setAttribute('aria-label',(audio.backgroundEnabled?'Disattiva':'Attiva')+' musica di sottofondo');
+  music.title=music.getAttribute('aria-label');
+  sound.setAttribute('aria-pressed',String(audio.enabled));
+  sound.title=audio.enabled?'Disattiva tutto l’audio':'Attiva tutto l’audio';
+}
+
+function showScreen(name){
+  screen=name;
+  for(const [key,element] of Object.entries(screens))element.classList.toggle('visible',key===name);
+  updateTopButtons();
+  $('hud').classList.toggle('hidden',!['playing','pause','over'].includes(name));
+  $('action-button').classList.toggle('hidden',name!=='playing'||game.state==='flight');
+  $('flight-help').classList.toggle('hidden',name!=='playing'||game.state!=='flight');
+  if(name==='home'){audio.stopSpecialMusic();world.stopDiscoEffects(true);world.setPreview();}
+}
+async function startGame(){
+  if(launching)return;
+  launching=true;audio.stopSpecialMusic();game.reset();world.resetEnvironment();screen='loading';updateTopButtons();
+  queueAchievements(achievements.startRun());
+  for(const el of Object.values(screens))el.classList.remove('visible');
+  screens.loading.classList.add('visible');
+  $('load-progress').style.width='0%';$('load-count').textContent='0 / 7 AUDIO';
+  try{
+    await audio.init((loaded,total)=>{$('load-progress').style.width=(loaded/total*100)+'%';$('load-count').textContent=loaded+' / '+total+' AUDIO';});
+  }catch{notify('Avvio in modalità audio ridotta');}
+  screen='playing';
+  updateTopButtons();
+  for(const el of Object.values(screens))el.classList.remove('visible');
+  $('hud').classList.remove('hidden');$('action-button').classList.remove('hidden');$('flight-help').classList.add('hidden');
+  $('action-button').textContent='SPARA';const kbd=document.createElement('kbd');kbd.textContent='SPACE';$('action-button').append(kbd);
+  game.angle=38;launching=false;updateHud();
+  pumpAchievementBanner();
+}
+function openPanel(name){showScreen(name);}
+function notify(message){const el=$('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),1250);}
+function updateHud(){
+  $('distance').innerHTML=Math.floor(game.distance)+'<span>m</span>';
+  $('speed').innerHTML=Math.round(Math.hypot(game.player.vx,game.player.vy)*3.6)+' <i>km/h</i>';
+  $('bounces').textContent=game.bounces;$('attempts').textContent=Math.max(0,game.maxShots-game.shotsUsed);$('score').textContent=Math.floor(game.score).toLocaleString('it-IT');
+  $('hud-best').textContent=game.best+' m';$('menu-best').innerHTML=game.best+' <em>m</em>';
+  $('energy-bar').style.width=game.energy+'%';
+  $('energy-label').textContent=game.combo>1?'SPINTA · ×'+game.combo:'SPINTA';
+  $('boosted-flaps').classList.toggle('hidden',game.boostedFlaps===0);
+  const flapBonus=Math.round((REGENERATED_FLAP_BOOST-1)*100);
+  $('boosted-flaps').textContent='BONUS +'+flapBonus+'% · '+game.boostedFlaps;
+  $('energy-wrap').classList.toggle('has-boost',game.boostedFlaps>0);
+  $('energy-wrap').title='Un flap ogni '+game.flapRegenSeconds().toFixed(1)+' secondi. I flap recuperati danno il '+flapBonus+'% di spinta in più.';
+  if(game.state==='aim')$('action-button').firstChild.textContent='SPARA';
+}
+function doAction(){
+  if(screen==='home'){startGame();return;}
+  if(screen!=='playing')return;
+  audio.recoverPlayback();const result=game.action();
+  if(result==='launch'){audio.launch();$('action-button').classList.add('hidden');$('flight-help').classList.remove('hidden');notify('LANCIO! SPAZIO PER LA SPINTA');}
+  if(result===true)audio.flap();
+  updateHud();
+}
+function togglePause(){
+  if(game.state==='flight'){game.pause();game.stopLionMusic('paused');game.stopDiscoEffect('paused');audio.stopSpecialMusic();world.stopDiscoEffects(true);showScreen('pause');}
+  else if(game.state==='paused'){game.pause();showScreen('playing');}
+}
+function showEnd(){
+  $('final-distance').textContent=Math.floor(game.distance).toLocaleString('it-IT');
+  $('final-bounces').textContent=game.bounces;$('final-creators').textContent=game.creatorHits;$('final-score').textContent=Math.floor(game.score).toLocaleString('it-IT');
+  $('new-record').classList.toggle('hidden',!game.newRecord);$('end-title').textContent=game.newRecord?'Nuovo record!':'Tre lanci esauriti';
+  $('hud').classList.add('hidden');showScreen('over');audio.stopSpecialMusic();world.stopDiscoEffects(true);audio.end();
+}
+function drainEvents(){
+  for(const event of game.creatorEvents.splice(0)){
+    queueAchievements(achievements.onEvent(event));
+    if(event.type==='burgerBite')audio.burgerCrunch(event.index);
+    if(event.type==='creator'){
+      audio.creatorHit(event.creator.slug);
+      world.burst(event.x,event.y,event.creator.color);
+      const combo=event.combo||1;$('creator-toast').textContent=combo>1?'✦ COMBO ×'+combo+' · BOOST EXTRA':'✦ '+event.creator.name;
+      notify(combo>1?'COMBO ×'+combo+' · SPINTA EXTRA':'RIMBALZO · '+event.creator.name);
+    }
+    if(event.type==='item'){
+      if(event.item==='burger'){world.burst(event.x,event.y,'#f1bc58');$('creator-toast').textContent='PAUSA PANINO';notify('HAMBURGER · LO DIVORA E RIENTRA NEL CANNONE');}
+      if(event.item==='spring'){world.burst(event.x,event.y,'#ffca58');audio.springBoing();$('creator-toast').textContent='MOLLA · SUPER RIMBALZO';notify('MOLLA · SUPER SALTO!');}
+      if(event.item==='poop'){world.poopSplash(event.x);audio.poopSplat();$('creator-toast').textContent='DISASTRO DI CACCA';notify('CUMULO DI CACCA · BLOCCATO NELLO SCHIZZO');}
+      if(event.item==='disco'){world.burst(event.x,event.y,'#ff54c8');audio.playDiscoTrack();$('creator-toast').textContent='DISCOTECA · MUSICA E LUCI';notify('DISCOTECA · MUSICA E LUCI PER 30 SECONDI');}
+      if(event.item==='lion'){world.burst(event.x,event.y,'#ffd267');audio.playLionTrack();$('creator-toast').textContent='IL LEONE · SUPER RIMBALZO';notify('IL LEONE · SUPER RIMBALZO · +5.000 PUNTI');}
+      if(event.item==='lemon'){world.burst(event.x,event.y,'#f4d637');audio.playLemonTrack();$('creator-toast').textContent='LIMONE · DAVID RUBINO';notify('LIMONE · PAUSA DI 5 SECONDI');}
+    }
+    if(event.type==='discoEnd'){audio.stopDiscoTrack();world.stopDiscoEffects(true);}
+    if(event.type==='lionEnd')audio.stopLionTrack(event.reason!=='timeout');
+    if(event.type==='lemonEnd')audio.stopLemonTrack();
+    if(event.type==='rearm')notify('ATTERRAGGIO · RIENTRO NEL CANNONE');
+    if(event.type==='ready')notify('CANNONE PRONTO · '+(game.maxShots-game.shotsUsed)+' LANCI RIMASTI');
+  }
+}
+function actOnKey(event){
+  if(event.code==='Space'){event.preventDefault();if(spaceLock)return;spaceLock=true;doAction();}
+  if(event.code==='Escape'){event.preventDefault();if(screen==='playing'||screen==='pause')togglePause();else if(['characters','settings','credits','achievements'].includes(screen))showScreen('home');}
+  if(event.code==='KeyR'&&game.state==='over')startGame();
+}
+window.addEventListener('pointerdown',()=>audio.recoverPlayback());
+window.addEventListener('keydown',()=>audio.recoverPlayback());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&audio.initializing)audio.recoverPlayback();});
+window.addEventListener('pageshow',()=>{if(audio.initializing)audio.recoverPlayback();});
+setInterval(()=>{if(!document.hidden)audio.maintainPlayback();},2000);
+window.addEventListener('keydown',actOnKey);window.addEventListener('keyup',e=>{if(e.code==='Space')spaceLock=false;});
+$('play-button').addEventListener('click',startGame);$('roster-play').addEventListener('click',startGame);$('action-button').addEventListener('click',doAction);
+$('game').addEventListener('click',event=>{if(screen==='playing'&&!event.target.closest('button,a,input,.panel-screen,.modal-screen'))doAction();});
+document.querySelectorAll('[data-panel]').forEach(button=>button.addEventListener('click',()=>openPanel(button.dataset.panel)));
+document.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>showScreen('home')));
+$('pause-button').addEventListener('click',togglePause);$('resume-button').addEventListener('click',togglePause);
+$('restart-button').addEventListener('click',startGame);
+$('quit-button').addEventListener('click',()=>{game.reset();showScreen('home');});
+$('replay-button').addEventListener('click',startGame);$('menu-button').addEventListener('click',()=>{game.reset();showScreen('home');});
+$('sound-toggle').addEventListener('click',()=>{audio.toggle();audio.recoverPlayback();updateAudioButtons();});
+$('music-toggle').addEventListener('click',()=>{audio.toggleBackground();updateAudioButtons();});
+const slider=$('volume-slider');slider.value=Math.round(audio.volume*100);$('volume-value').textContent=slider.value+'%';slider.addEventListener('input',()=>{audio.setVolume(Number(slider.value)/100);$('volume-value').textContent=slider.value+'%';});
+$('quality-toggle').addEventListener('change',e=>{world.reduced=e.target.checked;world.renderer.shadowMap.enabled=!world.reduced;world.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,world.reduced?1:2));world.renderer.setSize(window.innerWidth,window.innerHeight,false);});
+
+let prev=performance.now();
+function frame(now){
+  const dt=Math.min(.05,(now-prev)/1000);prev=now;
+  game.update(dt);drainEvents();
+  if(screen==='playing')queueAchievements(achievements.checkScore(game.score));
+  pumpAchievementBanner();
+  if(screen==='playing'||screen==='pause')updateHud();
+  if(game.state==='over'&&lastState!=='over')showEnd();
+  if(screen==='playing'){
+    const aiming=game.state==='aim',flying=game.state==='flight';
+    $('action-button').classList.toggle('hidden',!aiming);$('flight-help').classList.toggle('hidden',!flying);
+    if(aiming)$('action-button').firstChild.textContent='SPARA';
+  }
+  const mode=screen==='playing'||screen==='pause'||screen==='over'?'game':screen==='characters'?'gallery':'menu';
+  world.update(game,dt,mode);world.updateParticles(dt);
+  lastState=game.state;requestAnimationFrame(frame);
+}
+renderAchievements();updateAudioButtons();showScreen('home');world.setPreview();requestAnimationFrame(frame);
+
