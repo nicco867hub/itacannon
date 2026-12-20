@@ -121,12 +121,12 @@ async function startGame(){
 }
 function openPanel(name){showScreen(name);}
 function notify(message){const el=$('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),1250);}
-const distanceFormat=new Intl.NumberFormat('it-IT',{minimumFractionDigits:1,maximumFractionDigits:1});
-let lastDistanceTenths=-1;
+const distanceFormat=new Intl.NumberFormat('it-IT',{maximumFractionDigits:0});
+let lastDistanceMeters=-1;
 function updateDistance(){
-  const tenths=Math.floor(game.displayDistance()*10+1e-7);
-  if(tenths===lastDistanceTenths)return;
-  lastDistanceTenths=tenths;$('distance').firstChild.nodeValue=distanceFormat.format(tenths/10);
+  const meters=Math.floor(game.displayDistance());
+  if(meters===lastDistanceMeters)return;
+  lastDistanceMeters=meters;$('distance').firstChild.nodeValue=distanceFormat.format(meters);
 }
 function updateHud(){
   updateDistance();
