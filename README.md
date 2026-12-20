@@ -1,6 +1,6 @@
 # ItaCannon
 
-Gioco arcade 3D non ufficiale. Gli avatar sono caricature procedurali di creator pubblici, senza affiliazione o approvazione. Questa edizione pubblica usa suoni sintetici originali al posto delle registrazioni della versione locale.
+Gioco arcade 3D non ufficiale. Gli avatar sono caricature procedurali di creator pubblici, senza affiliazione o approvazione.
 
 ## Avvio
 
@@ -12,7 +12,7 @@ Spazio o clic per sparare e usare i flap. Esc per la pausa. R per rigiocare a fi
 
 ## Audio
 
-La musica jazz e gli effetti di questa edizione sono sintetizzati per il progetto. Per rigenerare gli effetti esegui `node scripts/generate-public-audio.mjs public/assets/audio`.
+Gli audio sono inclusi in `public/assets/audio/`. La base jazz è originale del progetto. Gli effetti del panino includono estratti filtrati di [Eating something crunchy](https://commons.wikimedia.org/wiki/File:Eating_something_crunchy_(Gravity_Sound).wav) di Gravity Sound, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), e [Eating pizza](https://commons.wikimedia.org/wiki/File:Eating_pizza.ogg) di ezwa, pubblico dominio.
 
 ## Pubblicazione
 

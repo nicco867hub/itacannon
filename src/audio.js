@@ -9,9 +9,9 @@ export class AudioManager {
     this.backgroundEnabled=localStorage.getItem('itacannon-background-music')!=='off';
     this.volume=Number(localStorage.getItem('itacannon-volume')??65)/100;
     this.tracks={
-      lion:{file:'public-lion.wav',level:.33},
-      disco:{file:'public-disco.wav',level:.42},
-      lemon:{file:'public-lemon.wav',level:.35},
+      lion:{file:'il-leone.mp3',level:.33},
+      disco:{file:'boom-baby.mp3',level:.42},
+      lemon:{file:'limone-rubino.mp3',level:.35},
       jazz:{file:'chill-jazz.wav',level:.24}
     };
     this.fartBuffer=null;
@@ -20,13 +20,13 @@ export class AudioManager {
     this.mouthClips=[];
     this.burgerLevels=BURGER_BITE_OFFSETS.map(()=>.16);
     this.hitEffects={
-      blur:{file:'public-hit-blur.wav'},
-      pesh:{file:'public-hit-pesh.wav'},
-      therealmarza:{file:'public-hit-therealmarza.wav'},
-      cicciogamer89:{file:'public-hit-cicciogamer89.wav'},
-      favij:{file:'public-hit-favij.wav'},
-      j0k3r:{file:'public-hit-j0k3r.wav'},
-      'dario-moccia':{file:'public-hit-dario-moccia.wav'}
+      blur:{file:'blur-hit-v2.mp3'},
+      pesh:{file:'pesh-hit.mp3?v=2'},
+      therealmarza:{file:'marza-hit.mp3'},
+      cicciogamer89:{file:'cicciogamer89-hit-v2.mp3'},
+      favij:{file:'favij-hit.mp3'},
+      j0k3r:{file:'j0k3r-hit.mp3'},
+      'dario-moccia':{file:'dario-moccia-hit-v2.mp3'}
     };
     this.hitVoices=new Set();
     this.activeSpecial=null;
@@ -71,9 +71,9 @@ export class AudioManager {
         await this.loadTrackBuffer(track,url);
         onProgress(++this.loadedTracks,total);
       });
-      const chewingLoad=this.loadTrackBuffer(this.chewingSample,base+'assets/audio/public-chew.wav')
+      const chewingLoad=this.loadTrackBuffer(this.chewingSample,base+'assets/audio/eating-gravity.wav')
         .then(()=>{this.prepareBurgerLevels();onProgress(++this.loadedTracks,total);});
-      const mouthLoad=this.loadMouthClips(base+'assets/audio/public-mouth.wav')
+      const mouthLoad=this.loadMouthClips(base+'assets/audio/eating-pizza-short.ogg')
         .catch(()=>{})
         .then(()=>onProgress(++this.loadedTracks,total));
       const hitLoads=Object.values(this.hitEffects).map(async effect=>{
