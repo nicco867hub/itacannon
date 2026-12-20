@@ -120,7 +120,7 @@ function drainEvents(){
       notify(combo>1?'COMBO ×'+combo+' · SPINTA EXTRA':'RIMBALZO · '+event.creator.name);
     }
     if(event.type==='item'){
-      if(event.item==='burger'){world.burst(event.x,event.y,'#f1bc58');$('creator-toast').textContent='PAUSA PANINO';notify('HAMBURGER · LO DIVORA E RIENTRA NEL CANNONE');}
+      if(event.item==='burger'){world.burst(event.x,event.y,'#f1bc58');$('creator-toast').textContent='PAUSA PANINO';notify('HAMBURGER · LO DIVORA');}
       if(event.item==='spring'){world.burst(event.x,event.y,'#ffca58');audio.springBoing();$('creator-toast').textContent='MOLLA · SUPER RIMBALZO';notify('MOLLA · SUPER SALTO!');}
       if(event.item==='poop'){world.poopSplash(event.x);audio.poopSplat();$('creator-toast').textContent='DISASTRO DI CACCA';notify('CUMULO DI CACCA · BLOCCATO NELLO SCHIZZO');}
       if(event.item==='disco'){world.burst(event.x,event.y,'#ff54c8');audio.playDiscoTrack();$('creator-toast').textContent='DISCOTECA · MUSICA E LUCI';notify('DISCOTECA · MUSICA E LUCI PER 30 SECONDI');}
