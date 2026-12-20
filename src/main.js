@@ -9,13 +9,14 @@ const game=new GameModel(),audio=new AudioManager(),achievements=new Achievement
 const world=new WorldView($('scene'));
 let screen='home',lastState=game.state,toastTimer=0,spaceLock=false,launching=false;
 const screens={home:$('home'),achievements:$('achievements-screen'),characters:$('character-screen'),settings:$('settings-screen'),credits:$('credits-screen'),loading:$('loading-screen'),pause:$('pause-screen'),over:$('end-screen')};
+const achievementStar='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2C13.3 8.3 15.7 10.7 22 12C15.7 13.3 13.3 15.7 12 22C10.7 15.7 8.3 13.3 2 12C8.3 10.7 10.7 8.3 12 2Z"/></svg>';
 const achievementQueue=[];let achievementTimer=0;
 
 function renderAchievements(){
   $('achievement-count').textContent=achievements.unlocked.size+' / '+ACHIEVEMENTS.length+' sbloccati';
   $('achievement-list').innerHTML=ACHIEVEMENTS.map(item=>{
     const unlocked=achievements.unlocked.has(item.id);
-    return '<article class="achievement-card '+(unlocked?'unlocked':'locked')+'"><span class="achievement-symbol" aria-hidden="true">'+(unlocked?'✦':'◇')+'</span><div><h3>'+item.name+'</h3><p>'+item.description+'</p></div><small>'+(unlocked?'Sbloccato':'Da sbloccare')+'</small></article>';
+    return '<article class="achievement-card '+(unlocked?'unlocked':'locked')+'"><span class="achievement-symbol" aria-hidden="true">'+(unlocked?achievementStar:'◇')+'</span><div><h3>'+item.name+'</h3><p>'+item.description+'</p></div><small>'+(unlocked?'Sbloccato':'Da sbloccare')+'</small></article>';
   }).join('');
 }
 function queueAchievements(items){
@@ -155,7 +156,6 @@ $('replay-button').addEventListener('click',startGame);$('menu-button').addEvent
 $('sound-toggle').addEventListener('click',()=>{audio.toggle();audio.recoverPlayback();updateAudioButtons();});
 $('music-toggle').addEventListener('click',()=>{audio.toggleBackground();updateAudioButtons();});
 const slider=$('volume-slider');slider.value=Math.round(audio.volume*100);$('volume-value').textContent=slider.value+'%';slider.addEventListener('input',()=>{audio.setVolume(Number(slider.value)/100);$('volume-value').textContent=slider.value+'%';});
-$('quality-toggle').addEventListener('change',e=>{world.reduced=e.target.checked;world.renderer.shadowMap.enabled=!world.reduced;world.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,world.reduced?1:2));world.renderer.setSize(window.innerWidth,window.innerHeight,false);});
 
 let prev=performance.now();
 function frame(now){

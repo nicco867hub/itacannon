@@ -32,7 +32,7 @@
         <div class="hero-copy">
           <h1>Ita<span>Cannon</span></h1>
           <p>Tre lanci per attraversare un mondo senza fine, rimbalzando tra creator sempre diversi.</p>
-          <div class="hero-buttons"><button class="primary-button" id="play-button">GIOCA</button><button class="secondary-button" data-panel="achievements">OBIETTIVI <svg class="achievement-button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="11"/><path d="M12 5L14 10 19 12 14 14 12 19 10 14 5 12 10 10Z"/></svg></button></div>
+          <div class="hero-buttons"><button class="primary-button" id="play-button">GIOCA</button><button class="secondary-button" data-panel="achievements">OBIETTIVI <svg class="achievement-button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="11"/><path transform="translate(5 5) scale(.583333)" d="M12 2C13.3 8.3 15.7 10.7 22 12C15.7 13.3 13.3 15.7 12 22C10.7 15.7 8.3 13.3 2 12C8.3 10.7 10.7 8.3 12 2Z"/></svg></button></div>
           <div class="personal-best"><span class="best-icon">✦</span><span><small>RECORD PERSONALE</small><strong id="menu-best">0 <em>m</em></strong></span></div>
         </div>
         <div class="hero-note"><span class="note-key">SPACE</span> oppure clicca per sparare</div>
@@ -52,8 +52,6 @@
       <section id="settings-screen" class="screen panel-screen compact-panel">
         <div class="panel-head"><div><div class="eyebrow">PREFERENZE</div><h2>Impostazioni</h2></div><button class="close-button" data-close aria-label="Torna al menu"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         <label class="setting-row"><span><b>Volume generale</b><small>Musica ed effetti originali</small></span><input id="volume-slider" type="range" min="0" max="100" value="65" /><strong id="volume-value">65%</strong></label>
-        <label class="setting-row"><span><b>Grafica ridotta</b><small>Riduce particelle e ombre</small></span><input id="quality-toggle" type="checkbox" /></label>
-        <label class="setting-row"><span><b>Comandi</b><small>Spazio o clic: spara / usa i flap · La combo accelera la ricarica dei flap · Esc: pausa · R: replay</small></span></label>
       </section>
       <section id="credits-screen" class="screen panel-screen compact-panel">
         <div class="panel-head"><div><div class="eyebrow">PROGETTO INDIPENDENTE</div><h2>Crediti</h2></div><button class="close-button" data-close aria-label="Torna al menu"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -75,7 +73,7 @@
         <div class="modal-card end-card"><div class="eyebrow">FINE VOLO</div><h2 id="end-title">Tre lanci esauriti</h2><div class="result-distance"><strong id="final-distance">0</strong><span>METRI</span></div><div id="new-record" class="new-record hidden">✦ NUOVO RECORD ✦</div><div class="result-grid"><div><small>RIMBALZI</small><b id="final-bounces">0</b></div><div><small>URTI AI CREATOR</small><b id="final-creators">0</b></div><div><small>PUNTEGGIO</small><b id="final-score">0</b></div></div><button class="primary-button full-button" id="replay-button">RIGIOCA</button><button class="text-button" id="menu-button">Menu principale</button></div>
       </section>
       <div id="toast" class="toast" role="status"></div>
-      <div id="achievement-banner" class="achievement-banner" role="status" aria-live="polite" aria-atomic="true"><span class="achievement-icon" aria-hidden="true">✦</span><span><small>OBIETTIVO SBLOCCATO</small><strong id="achievement-banner-name"></strong></span></div>
+      <div id="achievement-banner" class="achievement-banner" role="status" aria-live="polite" aria-atomic="true"><span class="achievement-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2C13.3 8.3 15.7 10.7 22 12C15.7 13.3 13.3 15.7 12 22C10.7 15.7 8.3 13.3 2 12C8.3 10.7 10.7 8.3 12 2Z"/></svg></span><span><small>OBIETTIVO SBLOCCATO</small><strong id="achievement-banner-name"></strong></span></div>
       <div class="corner-label">UNOFFICIAL FAN CONCEPT <span>·</span> NO AFFILIATION</div>
     </main>
       <script type="module" src="./src/main.js"></script>
