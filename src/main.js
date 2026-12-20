@@ -115,7 +115,7 @@ function drainEvents(){
     if(event.type==='burgerBite')audio.burgerCrunch(event.index);
     if(event.type==='creator'){
       audio.creatorHit(event.creator.slug);
-      world.burst(event.x,event.y,event.creator.color);
+      audio.comboChime(event.combo);
       const combo=event.combo||1;$('creator-toast').textContent=combo>1?'✦ COMBO ×'+combo+' · BOOST EXTRA':'✦ '+event.creator.name;
       notify(combo>1?'COMBO ×'+combo+' · SPINTA EXTRA':'RIMBALZO · '+event.creator.name);
     }

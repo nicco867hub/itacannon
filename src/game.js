@@ -25,7 +25,7 @@ export class GameModel {
     this.specialProgress=0;this.specialDuration=0;this.discoRemaining=0;this.lionRemaining=0;
     this.energy=100; this.boostedFlaps=0; this.flapRegenProgress=0; this.flap=0;
     this.distance=0; this.bounces=0; this.score=0; this.combo=0; this.maxCombo=0;
-    this.creatorHits=0; this.creatorEvents=[]; this.particles=[]; this.newRecord=false;
+    this.creatorHits=0; this.creatorEvents=[]; this.newRecord=false;
     this.items=[];this.creators=CREATORS.map(profile=>({profile,x:0,y:1.19,z:0,hit:false}));this.creatorSpawnIndex=0;
     this.positionCreators();
     this.positionItems();
@@ -141,7 +141,6 @@ export class GameModel {
         p.vy=Math.min(15,p.vy);
         p.x+=nx*.3;p.y+=ny*.3;
         this.score+=250+this.combo*90+comboBoost*150;this.creatorEvents.push({type:'creator',creator:c.profile,x:c.x,y:c.y,combo:this.combo,comboBoost});
-        this.particles.push({x:c.x,y:c.y,color:c.profile.color,life:1.1});
       }
     }
     for(const item of this.items){

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {makeDistantTerrain,makeVolcano,makeSkyDome} from './distant-landscape.js';
+import {makeDistantTerrain,makeVolcano,makeSkyDome,duneHeight} from './distant-landscape.js';
 import {seededRandom,makeFoliage,makeShrubField,placeShrubField} from './savanna-details.js';
 import { CREATORS, ZONES } from './creators.js';
 import { CANNON_MUZZLE_OFFSET, BURGER_BITE_PHASES } from './game.js';
@@ -210,14 +210,46 @@ function contactShadow(rx,rz,opacity=.24){
 function treeContactShadow(x,z,rx,rz){
   const shadow=contactShadow(rx*1.55,rz*1.55,.3);shadow.position.set(x,-.105,z);return shadow;
 }
+function makeDistantTree(variant){
+  if(variant%3===0){
+    const tree=new THREE.Group(),random=seededRandom(variant+621),height=6.2+random()*2;
+    const bark=mat('#927754',.98),trunkHeight=height*.64;
+    const trunk=new THREE.LatheGeometry([[.64,0],[.88,.12],[.98,.37],[.83,.68],[.46,1]].map(
+      ([r,y])=>new THREE.Vector2(r*height/7,y*trunkHeight)),14);
+    tree.add(mesh(trunk,bark));
+    const crowns=[];
+    for(let i=0;i<5;i++){
+      const a=i*Math.PI*2/5+variant*.4,dx=Math.cos(a),dz=Math.sin(a);
+      const joint=v(dx*1.1,trunkHeight+.4,dz*.65);
+      const tip=v(dx*2.15,height*(.85+random()*.1),dz*1.35);
+      treeBranch(tree,v(dx*.12,trunkHeight*.8,dz*.12),joint,.22,.12,bark);
+      treeBranch(tree,joint,tip,.12,.06,bark);
+      crowns.push([tip.x,tip.y,tip.z,1.15,.55,.88,['#788047','#687842','#85894c'][i%3]]);
+    }
+    tree.add(makeFoliage(crowns,variant,10));return finishTreeBranches(tree);
+  }
+  return makeDistantAcacia(variant);
+}
+function makeDistantAcacia(variant){
+  const tree=new THREE.Group(),random=seededRandom(variant+507);
+  const bark=mat('#806443',.98),height=6.4+random()*2;
+  const fork=v((random()-.5)*.4,height*.55,0);
+  treeBranch(tree,v(0,0,0),fork,.32,.16,bark);
+  const lobes=[[0,height*.91,0,2.55,.65,1.22,'#788047']];
+  for(let i=0;i<4;i++){
+    const side=i<2?-1:1,tip=v(side*(.85+(i%2)*1.45),height*(.84+random()*.08),(random()-.5)*1.2);
+    treeBranch(tree,fork,tip,.13,.055,bark);
+    lobes.push([tip.x,tip.y+.08,tip.z,1.15+random()*.35,.52+random()*.2,.88,
+      ['#788047','#687842','#85894c','#939458'][i]]);
+  }
+  for(let i=0;i<3;i++){
+    lobes.push([(random()-.5)*3,height*.91+.32,(random()-.5)*1.1,.95,.42,.78,'#85894c']);
+  }
+  tree.add(makeFoliage(lobes,variant,10));
+  return finishTreeBranches(tree);
+}
 function makeSavannaBackdrop(x,variant=0){
   const root=new THREE.Group();root.position.set(x,0,-16);
-  const hillColors=['#b18c59','#c19b63','#a98753'],hillBack=mat(hillColors[variant%hillColors.length],1),hillFront=mat(hillColors[(variant+1)%hillColors.length],1);
-  const back=mesh(new THREE.SphereGeometry(1,24,12),hillBack,(variant%2?12:-12),1.25,-17);back.scale.set(38,5.2,1.3);back.castShadow=false;back.receiveShadow=false;root.add(back);
-  const front=mesh(new THREE.SphereGeometry(1,24,12),hillFront,(variant%2?-13:13),.35,-11);front.scale.set(34,3.6,1.1);front.castShadow=false;front.receiveShadow=false;root.add(front);
-  const hillBase=mesh(new THREE.SphereGeometry(1,20,10),hillFront,0,0,-8);
-  hillBase.scale.set(37,2,2);hillBase.castShadow=false;hillBase.receiveShadow=false;root.add(hillBase);
-  root.userData.hillBase=hillBase;
   const mainX=variant%3===0?-7:variant%3===1?4:0,mainHeight=7.4+(variant%4)*.62;
   const mainTree=makeAcacia(mainX,mainHeight,variant);mainTree.position.set(mainX,-.14,-2);root.add(mainTree);
   const farTree=variant%3===1||variant%2===0
@@ -229,6 +261,11 @@ function makeSavannaBackdrop(x,variant=0){
   root.add(treeContactShadow(mainX,-2,.85,.53),treeContactShadow(farTree.position.x,-7,1.35,.8),treeContactShadow(sapling.position.x,1,.48,.34));
   const shrubs=makeShrubField();root.add(shrubs);
   root.userData.shrubField=shrubs;
+  root.userData.distantTrees=Array.from({length:2},(_,i)=>{
+    const tree=makeDistantTree(variant*2+i);
+    const shadow=contactShadow(1.05,.72,.3);
+    root.add(tree,shadow);return {tree,shadow};
+  });
   root.userData.treePositions=[[mainX,-2],[farTree.position.x,-7],[sapling.position.x,1]];
   return root;
 }
@@ -582,10 +619,10 @@ function makeCannon(){
   const barrel=new THREE.Group();pivot.add(barrel);
   const barrelMat=new THREE.MeshStandardMaterial({color:'#8295ab',roughness:.34,metalness:.68,side:THREE.DoubleSide});
   // Tubo chiuso: il corpo resta nascosto all'interno, mentre la testa sporge dalla bocca.
-  const barrelMesh=mesh(new THREE.CylinderGeometry(.53,.73,3.55,48,1,true,0,Math.PI*2),barrelMat,.73,0,0);barrelMesh.rotation.z=-Math.PI/2;barrel.add(barrelMesh);
-  const rearCap=mesh(new THREE.CircleGeometry(.73,40),darkMetal,-1.045,0,0);rearCap.rotation.y=Math.PI/2;barrel.add(rearCap);
+  const barrelMesh=mesh(new THREE.CylinderGeometry(.53,.73,3.325,48,1,true,0,Math.PI*2),barrelMat,.8425,0,0);barrelMesh.rotation.z=-Math.PI/2;barrel.add(barrelMesh);
+  const rearCap=mesh(new THREE.CircleGeometry(.73,40),darkMetal,-.82,0,0);rearCap.rotation.y=Math.PI/2;barrel.add(rearCap);
   const muzzle=mesh(new THREE.TorusGeometry(.55,.13,12,40),gold,2.49,0,0);muzzle.rotation.y=Math.PI/2;barrel.add(muzzle);
-  const inner=mesh(new THREE.CircleGeometry(.48,32),mat('#101522',.84),-1.035,0,0);inner.rotation.y=Math.PI/2;barrel.add(inner);
+  const inner=mesh(new THREE.CircleGeometry(.48,32),mat('#101522',.84),-.81,0,0);inner.rotation.y=Math.PI/2;barrel.add(inner);
   const band=mesh(new THREE.TorusGeometry(.57,.065,8,20),darkMetal,.15,0,0);band.rotation.y=Math.PI/2;barrel.add(band);
   const decal=mesh(new THREE.OctahedronGeometry(.17),mat('#b6fa63',.26,.08,{emissive:'#b6fa63',emissiveIntensity:.5}),-.1,.54,.48);root.add(decal);
   root.userData={pivot,barrel,wheels,recoil:0};return root;
@@ -628,6 +665,7 @@ export class WorldView {
   }
   setupLandscape(){
     this.terrainRidges=makeDistantTerrain();this.world.add(this.terrainRidges);
+    this.terrainRidges.material.map=makeSandTexture();
     this.volcanoes=Array(5).fill(null);this.syncVolcanoes(8);
     const ground=mesh(new THREE.PlaneGeometry(2600,900),mat('#94794e',.98),0,-.12,-400);ground.rotation.x=-Math.PI/2;ground.castShadow=false;ground.receiveShadow=true;this.world.add(ground);this.ground=ground;
     const groundMap=makeSandTexture().clone();
@@ -691,6 +729,19 @@ export class WorldView {
       piece.position.x=12+i*spacing+(noise(i)-.5)*12;
       piece.scale.setScalar(.94+noise(i+7919)*.12);
       placeShrubField(piece.userData.shrubField,i^this.shrubSeed,piece.userData.treePositions);
+      const random=seededRandom(i^this.shrubSeed^4831);
+      piece.userData.distantTrees.forEach(({tree,shadow},j)=>{
+        const lx=(j?15:-15)+(random()-.5)*13,lz=(j?-53:-32)+(random()-.5)*9;
+        const wx=piece.position.x+lx*piece.scale.x,wz=piece.position.z+lz*piece.scale.z;
+        const height=duneHeight(wx,wz),scale=.8+random()*.38;
+        tree.position.set(lx,(height-.055)/piece.scale.y,lz);
+        tree.scale.setScalar(scale);tree.rotation.y=(random()-.5)*.65;
+        const dx=(duneHeight(wx+.1,wz)-duneHeight(wx-.1,wz))/.2;
+        const dz=(duneHeight(wx,wz+.1)-duneHeight(wx,wz-.1))/.2;
+        shadow.position.set(lx,(height+.025)/piece.scale.y,lz);
+        shadow.quaternion.setFromUnitVectors(v(0,0,1),v(-dx,1,-dz).normalize());
+        shadow.scale.set(1.05*scale,.72*scale,1);
+      });
     }
   }
   resize(){

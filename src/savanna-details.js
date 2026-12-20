@@ -10,11 +10,11 @@ export function seededRandom(seed){
 }
 
 // Combine overlapping, irregular leaf masses into one draw call per crown.
-export function makeFoliage(lobes,seed=0){
+export function makeFoliage(lobes,seed=0,detail=18){
   const parts=[],color=new THREE.Color();
   for(let n=0;n<lobes.length;n++){
     const [x,y,z,sx,sy,sz,tint]=lobes[n];
-    const geo=new THREE.SphereGeometry(1,18,12);
+    const geo=new THREE.SphereGeometry(1,detail,Math.max(6,Math.round(detail*2/3)));
     const pos=geo.getAttribute('position'),colors=[];
     const base=new THREE.Color(tint),phase=seed*.71+n*2.39;
     for(let i=0;i<pos.count;i++){

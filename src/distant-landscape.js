@@ -28,22 +28,25 @@ export function makeSkyDome(){
   sky.frustumCulled=false;sky.renderOrder=-10000;return sky;
 }
 
-// The terrain is expressed in world coordinates, so it remains on the
-// ground when the camera rises with the pilot.
+// The same height function anchors distant trees to the continuous dune surface.
+export function duneHeight(x,z){
+  const depth=-z,phase=x*Math.PI*2/1200;
+  const edge=THREE.MathUtils.smoothstep(depth,22,45)*(1-THREE.MathUtils.smoothstep(depth,165,220));
+  const wave=.5+.5*Math.sin(phase*12+z*.095+Math.sin(phase*5-z*.018)*1.1);
+  const detail=.5+.5*Math.sin(phase*23-z*.072+Math.sin(phase*8)*.6);
+  return -.14+edge*(.7+wave*2.7+detail*1.15);
+}
 export function makeDistantTerrain(){
-  const geometry=new THREE.PlaneGeometry(2600,180,260,36);
+  const geometry=new THREE.PlaneGeometry(2600,220,520,80);
   geometry.rotateX(-Math.PI/2);
-  const positions=geometry.getAttribute('position'),colors=[];
-  const light=new THREE.Color(1,1,1),warm=new THREE.Color(.94,.88,.77),color=new THREE.Color();
+  const positions=geometry.getAttribute('position'),uv=geometry.getAttribute('uv'),colors=[];
+  const light=new THREE.Color(1,1,1),warm=new THREE.Color(.96,.91,.82),color=new THREE.Color();
   for(let i=0;i<positions.count;i++){
-    const x=positions.getX(i),localZ=positions.getZ(i),z=localZ-115;
-    const depth=-z,edge=THREE.MathUtils.smoothstep(depth,28,58)*(1-THREE.MathUtils.smoothstep(depth,145,205));
-    // Integer harmonics repeat every 1200 units when the world origin moves.
-    const phase=x*Math.PI*2/1200;
-    const wave=.5+.5*Math.sin(phase*17+z*.055+Math.sin(phase*9)*.8);
-    const detail=.5+.5*Math.sin(phase*31-z*.09);
-    positions.setY(i,-.135+edge*(1.15+wave*2.7+detail*1.35));
-    color.copy(light).lerp(warm,edge*(.35+.55*wave));
+    const x=positions.getX(i),z=positions.getZ(i)-115,y=duneHeight(x,z);
+    positions.setY(i,y);
+    // Match the sand texture coordinates on the underlying ground plane.
+    uv.setXY(i,(x+1300)/12,(-z+50)/12);
+    color.copy(light).lerp(warm,THREE.MathUtils.clamp((y+.14)/5,0,1)*.65);
     colors.push(color.r,color.g,color.b);
   }
   geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));

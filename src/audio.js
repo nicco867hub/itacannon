@@ -233,6 +233,18 @@ export class AudioManager {
     this.tone(480,.23,'triangle',.13,t+.02,95);
   }
   flap(){this.tone(600,.09,'triangle',.045,undefined,260);}
+  comboChime(count){
+    if(this.ctx?.state!=='running'||!this.enabled||count<3||count%2!==1)return;
+    const tier=(count-3)/2,t=this.ctx.currentTime;
+    const chords=[[0,4],[0,4,7],[0,3,7,10],[0,4,7,12],[0,5,9,12],[0,4,9,14]];
+    const root=60+(tier%7)*2,chord=chords[tier%chords.length];
+    const frequency=note=>440*Math.pow(2,(note-69)/12);
+    chord.forEach((interval,i)=>{
+      const f=frequency(root+interval),start=t+i*.065;
+      this.tone(f,.24+i*.025,'triangle',.046-i*.004,start);
+      this.tone(f*2,.15,'sine',.012,start+.01);
+    });
+  }
   achievementUnlocked(){
     if(this.ctx?.state!=='running'||!this.enabled)return;
     const t=this.ctx.currentTime;
