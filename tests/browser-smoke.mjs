@@ -11,13 +11,16 @@ const chrome=process.env.CHROME_PATH;
 if(!chrome||!existsSync(chrome))throw Error('Impostare CHROME_PATH su un eseguibile Chromium.');
 const root=resolve('dist'),types={'.html':'text/html','.js':'text/javascript','.css':'text/css',
   '.mp3':'audio/mpeg','.wav':'audio/wav','.ogg':'audio/ogg','.txt':'text/plain','.svg':'image/svg+xml'};
+let tamperScript=false;
 const server=createServer((req,res)=>{
   try{
     const path=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
     if(!path.startsWith('/itacannon/'))throw Error('Path');
     const file=resolve(root,path.slice('/itacannon/'.length)||'index.html');
     if(!file.startsWith(root+sep)||!types[extname(file)])throw Error('Path');
-    res.writeHead(200,{'Content-Type':types[extname(file)]});res.end(readFileSync(file));
+    res.writeHead(200,{'Content-Type':types[extname(file)]});
+    const body=readFileSync(file);
+    res.end(tamperScript&&extname(file)==='.js'?Buffer.concat([body,Buffer.from(';window.__tampered=true;')]):body);
   }catch{res.writeHead(404);res.end();}
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -205,6 +208,12 @@ try{
   assert.equal(await evaluate("!!document.querySelector('#enable-background')"),false,'Nessun pulsante di attivazione');
   await tapElement('#play-button');
   await until(()=>evaluate("!document.querySelector('#hud').classList.contains('hidden')"),'partita con musica precaricata e autoplay bloccato');
+  // A modified bundle must not execute even when served from the same origin.
+  tamperScript=true;
+  await send('Page.navigate',{url:origin+'/itacannon/?integrity-test=1'});
+  await until(()=>evaluate("location.search==='?integrity-test=1' && document.readyState==='complete'"),'verifica integrità');
+  assert.equal(await evaluate("window.__tampered===true"),false,'Bundle alterato bloccato');
+  assert.equal(await evaluate("document.querySelector('#home').classList.contains('visible')"),false,'Bundle alterato non inizializza il gioco');
   console.log('Test desktop e touch mobile superati, nessuna richiesta esterna o violazione CSP.');
 }catch(error){
   console.error(error);throw error;

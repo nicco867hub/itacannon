@@ -94,7 +94,9 @@ export class AudioManager {
     const base=import.meta.env?.BASE_URL??'./';
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000);
     try{
-      const response=await fetch(base+'assets/audio/'+file,{signal:controller.signal});
+      const response=await fetch(base+'assets/audio/'+file,{
+        signal:controller.signal,credentials:'omit',redirect:'error'
+      });
       if(!response.ok)throw Error('Audio unavailable');
       const bytes=await response.arrayBuffer();
       return await this.ctx.decodeAudioData(bytes);
