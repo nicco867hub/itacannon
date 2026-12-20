@@ -48,5 +48,7 @@
 .close-button:focus-visible{outline:2px solid var(--acid);outline-offset:3px}
 
 .secondary-button[data-panel="achievements"]{display:inline-flex;align-items:center;gap:12px}
-.secondary-button .achievement-button-icon{display:grid;place-items:center;flex:none;margin:0;padding:0;line-height:0}
-.achievement-button-icon svg{display:block;width:13px;height:13px;fill:currentColor}
+
+.secondary-button .achievement-button-icon{display:block;width:22px;height:22px;flex:none;margin:0;overflow:visible;pointer-events:none}
+.achievement-button-icon circle{fill:none;stroke:currentColor;stroke-width:1}
+.achievement-button-icon path{fill:currentColor}
