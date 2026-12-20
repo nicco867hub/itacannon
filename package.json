@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build --configLoader native",
     "preview": "vite preview",
-    "test": "node --test tests/security.test.js",
+    "test": "node --test tests/security.test.js tests/game.test.js",
     "security:scan": "node tests/scan-secrets.mjs",
     "test:build": "node tests/check-build.mjs"
   },
