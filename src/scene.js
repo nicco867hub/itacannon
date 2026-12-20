@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {makeDistantTerrain,makeVolcano,makeSkyDome} from './distant-landscape.js';
 import {seededRandom,makeFoliage,makeShrubField,placeShrubField} from './savanna-details.js';
 import { CREATORS, ZONES } from './creators.js';
@@ -31,13 +33,13 @@ const mat=(color,roughness=.65,metalness=0,extra={})=>new THREE.MeshStandardMate
 const palette={navy:'#17253d',blue:'#394c70',cream:'#f4dfbb',skin:'#f3b99a',shirt:'#d4e4f2',pants:'#3b465c',gold:'#ffd266',acid:'#b6fa63'};
 
 function mesh(geometry,material,x=0,y=0,z=0){const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;return m;}
-function roundedBox(width,height,depth,radius=.18,curveSegments=4){
-  const hw=width/2,hh=height/2,r=Math.min(radius,hw*.45,hh*.45),shape=new THREE.Shape();
-  shape.moveTo(-hw+r,-hh);shape.lineTo(hw-r,-hh);shape.quadraticCurveTo(hw,-hh,hw,-hh+r);
-  shape.lineTo(hw,hh-r);shape.quadraticCurveTo(hw,hh,hw-r,hh);shape.lineTo(-hw+r,hh);
-  shape.quadraticCurveTo(-hw,hh,-hw,hh-r);shape.lineTo(-hw,-hh+r);shape.quadraticCurveTo(-hw,-hh,-hw+r,-hh);
-  const geometry=new THREE.ExtrudeGeometry(shape,{depth:Math.max(.05,depth-.04),bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:r*.12,bevelThickness:.02,curveSegments});
-  geometry.translate(0,0,-depth/2);return geometry;
+const roundedGeometryCache=new Map();
+function roundedBox(width,height,depth,radius=.18){
+  const key=[width,height,depth,radius].join(',');
+  if(!roundedGeometryCache.has(key)){
+    roundedGeometryCache.set(key,new RoundedBoxGeometry(width,height,depth,2,radius));
+  }
+  return roundedGeometryCache.get(key);
 }
 function softMesh(width,height,depth,material,x=0,y=0,z=0,radius=.18){return mesh(roundedBox(width,height,depth,radius),material,x,y,z);}
 function labelSprite(text,color='#f5f7ff'){
@@ -97,12 +99,29 @@ function makeAcacia(x,height,variant=0){
     lobes.push([(random()-.5)*4.8,canopyY+.38+random()*.18,(random()-.5)*1.3,
       .85+random()*.55,.34+random()*.2,.65+random()*.32,palette[(variant+i+2)%4]]);
   }
-  tree.add(makeFoliage(lobes,variant));return tree;
+  tree.add(makeFoliage(lobes,variant));return finishTreeBranches(tree);
 }
 function treeBranch(root,start,end,baseRadius,tipRadius,material){
-  const direction=end.clone().sub(start),branch=mesh(new THREE.CylinderGeometry(tipRadius,baseRadius,direction.length(),8),material);
-  branch.position.copy(start).add(end).multiplyScalar(.5);
-  branch.quaternion.setFromUnitVectors(v(0,1,0),direction.normalize());root.add(branch);
+  const direction=end.clone().sub(start),length=direction.length();
+  const rotation=new THREE.Quaternion().setFromUnitVectors(v(0,1,0),direction.normalize());
+  const transform=new THREE.Matrix4().compose(start.clone().add(end).multiplyScalar(.5),rotation,v(1,1,1));
+  const branch=new THREE.CylinderGeometry(tipRadius,baseRadius,length,12);
+  branch.applyMatrix4(transform);
+  // A rounded joint closes the seam where successive branches meet.
+  const joint=new THREE.SphereGeometry(tipRadius*1.04,12,8);
+  joint.translate(end.x,end.y,end.z);
+  const parts=root.userData.branchParts??=new Map();
+  if(!parts.has(material))parts.set(material,[]);
+  parts.get(material).push(branch,joint);
+}
+function finishTreeBranches(root){
+  for(const [material,parts] of root.userData.branchParts||[]){
+    const geometry=mergeGeometries(parts,false);
+    for(const part of parts)part.dispose();
+    root.add(mesh(geometry,material));
+  }
+  delete root.userData.branchParts;
+  return root;
 }
 function makeBaobab(x,height,variant){
   const tree=new THREE.Group();tree.position.x=x;
@@ -121,7 +140,7 @@ function makeBaobab(x,height,variant){
     crowns.push([tip.x+dx*.53,tip.y+.22,tip.z+dz*.4,.79,.38,.68,shades[(i+1+variant)%3]]);
   }
   tree.add(makeFoliage(crowns,variant+51));
-  return tree;
+  return finishTreeBranches(tree);
 }
 function makeYoungAcacia(x,height,variant){
   const tree=new THREE.Group();tree.position.x=x;
@@ -134,11 +153,62 @@ function makeYoungAcacia(x,height,variant){
     const crown=mesh(new THREE.SphereGeometry(1,14,8),leaf,tip.x,tip.y,tip.z);
     crown.scale.set(height*.25,.24,height*.19);tree.add(crown);
   }
-  return tree;
+  return finishTreeBranches(tree);
+}
+let sandTexture;
+function makeSandTexture(){
+  if(sandTexture)return sandTexture;
+  const size=256,pixels=new Uint8Array(size*size*4),tau=Math.PI*2;
+  const hash=(x,y,n)=>{
+    x=((x%n)+n)%n;y=((y%n)+n)%n;
+    let h=Math.imul(x+31,374761393)^Math.imul(y+17,668265263);
+    h=Math.imul(h^(h>>>13),1274126177);
+    return ((h^(h>>>16))>>>0)/4294967296;
+  };
+  const noise=(u,v,n)=>{
+    const x=u*n,y=v*n,ix=Math.floor(x),iy=Math.floor(y);
+    let fx=x-ix,fy=y-iy;fx=fx*fx*(3-2*fx);fy=fy*fy*(3-2*fy);
+    const a=THREE.MathUtils.lerp(hash(ix,iy,n),hash(ix+1,iy,n),fx);
+    const b=THREE.MathUtils.lerp(hash(ix,iy+1,n),hash(ix+1,iy+1,n),fx);
+    return THREE.MathUtils.lerp(a,b,fy);
+  };
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const u=x/size,v=y/size,low=noise(u,v,4),mid=noise(u,v,16);
+    const ripple=Math.sin(tau*(v*20+low*.75+Math.sin(u*tau*3)*.35));
+    const grain=hash(x,y,size);
+    const value=Math.round(234+low*9+mid*5+ripple*2.5+grain*5);
+    const i=(y*size+x)*4;pixels.set([value,value,value,255],i);
+  }
+  sandTexture=new THREE.DataTexture(pixels,size,size);
+  sandTexture.colorSpace=THREE.SRGBColorSpace;
+  sandTexture.wrapS=sandTexture.wrapT=THREE.RepeatWrapping;
+  sandTexture.magFilter=THREE.LinearFilter;sandTexture.minFilter=THREE.LinearMipMapLinearFilter;
+  sandTexture.generateMipmaps=true;sandTexture.anisotropy=4;sandTexture.needsUpdate=true;
+  return sandTexture;
+}
+let contactTexture,contactGeometry;
+const contactMaterials=new Map();
+function contactShadow(rx,rz,opacity=.24){
+  if(!contactTexture){
+    const size=64,pixels=new Uint8Array(size*size*4);
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+      const r=Math.hypot((x+.5)/size*2-1,(y+.5)/size*2-1);
+      const alpha=1-THREE.MathUtils.smoothstep(r,.18,1);
+      pixels.set([255,255,255,Math.round(alpha*255)],(y*size+x)*4);
+    }
+    contactTexture=new THREE.DataTexture(pixels,size,size);
+    contactTexture.magFilter=THREE.LinearFilter;contactTexture.minFilter=THREE.LinearFilter;
+    contactTexture.needsUpdate=true;
+    contactGeometry=new THREE.PlaneGeometry(2,2);
+  }
+  if(!contactMaterials.has(opacity))contactMaterials.set(opacity,new THREE.MeshBasicMaterial({
+    color:'#49351f',map:contactTexture,transparent:true,opacity,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1
+  }));
+  const shadow=new THREE.Mesh(contactGeometry,contactMaterials.get(opacity));
+  shadow.rotation.x=-Math.PI/2;shadow.scale.set(rx,rz,1);shadow.renderOrder=1;return shadow;
 }
 function treeContactShadow(x,z,rx,rz){
-  const shadow=mesh(new THREE.CircleGeometry(1,24),mat('#463921',1,0,{transparent:true,opacity:.2,depthWrite:false}),x,-.105,z);
-  shadow.rotation.x=-Math.PI/2;shadow.scale.set(rx,rz,1);shadow.castShadow=false;shadow.receiveShadow=false;return shadow;
+  const shadow=contactShadow(rx*1.55,rz*1.55,.3);shadow.position.set(x,-.105,z);return shadow;
 }
 function makeSavannaBackdrop(x,variant=0){
   const root=new THREE.Group();root.position.set(x,0,-16);
@@ -189,7 +259,8 @@ function makeGroundItem(type){
     }
     root.add(softMesh(.24,.34,.13,silver,0,.84,-.37,.035));root.add(softMesh(.12,.22,.11,body,-.08,.88,-.25,.025));
     for(const x of [-.75,.75])for(const z of [-.32,.32])root.add(mesh(new THREE.CylinderGeometry(.055,.055,.38,8),body,x,.2,z));
-    const glow=mesh(new THREE.SphereGeometry(.12,12,8),mat('#f750d0',.18,.05,{emissive:'#f750d0',emissiveIntensity:1.6}),0,1.08,-.28);root.add(glow);
+    root.add(mesh(new THREE.CylinderGeometry(.065,.085,.29,14),silver,0,.85,-.28));
+    const glow=mesh(new THREE.SphereGeometry(.12,16,12),mat('#f750d0',.18,.05,{emissive:'#f750d0',emissiveIntensity:1.6}),0,1.04,-.28);root.add(glow);
     root.add(softMesh(1.55,.14,.08,silver,0,.49,.5,.035));
     for(let i=0;i<7;i++){
       const color=['#ff5679','#ffd45c','#70f59a','#56d9ff'][i%4];
@@ -246,7 +317,7 @@ export function createPlayer(){
   head.add(mesh(new THREE.SphereGeometry(.055,10,8),mat('#e89574'),0,-.07,.445));
   const smileCurve=new THREE.QuadraticBezierCurve3(v(-.14,-.16,.431),v(0,-.23,.455),v(.14,-.16,.431));
   head.add(mesh(new THREE.TubeGeometry(smileCurve,10,.018,5,false),dark));
-  const hair=mesh(new THREE.SphereGeometry(.49,18,9,0,Math.PI*2,0,Math.PI*.42),dark,0,.2,0);head.add(hair);
+  addHair(head,'smooth','#202d3f');
   const eyesGlow=mat('#ffffff',.18,0,{emissive:'#4b92ad',emissiveIntensity:.3});
   const armPivots=[],forearms=[],legs=[],boots=[];
   for(const side of [-1,1]){
@@ -286,7 +357,7 @@ function addHair(head,style,color,highlightColor){
     for(let i=0;i<positions.count;i++){
       const phi=uv.getX(i)*Math.PI*2,theta=(1-uv.getY(i))*(1.34-.35*Math.sin(phi));
       const x=-Math.cos(phi)*Math.sin(theta),y=Math.cos(theta),z=Math.sin(phi)*Math.sin(theta);
-      const crown=Math.pow(Math.max(0,y),3),radius=.479+.034*crown;
+      const crown=Math.pow(Math.max(0,y),3),radius=.485+.034*crown;
       positions.setXYZ(i,x*radius+.018*crown,y*radius,z*radius-.018*crown);
       normals.setXYZ(i,x,y,z);
     }
@@ -303,7 +374,12 @@ function addHair(head,style,color,highlightColor){
 }
 function addHeadset(head,accent,look={}){
   const primary=look.headsetColor||'#252b36',secondary=look.headsetAccent||accent;
-  const band=mesh(new THREE.TorusGeometry(.53,.04,7,28,Math.PI),mat(primary,.4,.15),0,.18,-.16);head.add(band);
+  const points=[];
+  for(let i=0;i<=24;i++){
+    const a=i/24*Math.PI;
+    points.push(v(.55*Math.cos(a),.04+.50*Math.sin(a),.02-.07*Math.sin(a)));
+  }
+  const band=mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),40,.038,10,false),mat(primary,.4,.15));head.add(band);
   for(const x of [-.57,.57]){const cup=mesh(new THREE.CapsuleGeometry(.08,.18,4,8),mat(secondary,.35,.2),x,.04,.02);head.add(cup);head.add(mesh(new THREE.CircleGeometry(.062,12),mat(primary,.3,.1,{emissive:primary,emissiveIntensity:.18}),x,.04,.108));}
 }
 function addSkullEmblem(head){
@@ -527,6 +603,7 @@ export class WorldView {
     this.shrubSeed=0;
     this.setupLights();this.setupLandscape();this.cannon=makeCannon();this.world.add(this.cannon);
     this.player=createPlayer();this.world.add(this.player);
+    this.playerShadow=contactShadow(.65,.39,.24);this.playerShadow.material=this.playerShadow.material.clone();this.world.add(this.playerShadow);
     this.foodProp=makeGroundItem('burger');this.foodProp.children[0].visible=false;this.foodProp.visible=false;this.player.add(this.foodProp);
     const rubinoIndex=CREATORS.findIndex(c=>c.slug==='david-rubino');
     this.kissGuest=makeCreator(CREATORS[rubinoIndex],rubinoIndex);
@@ -538,9 +615,10 @@ export class WorldView {
   }
   setupLights(){
     const hemi=new THREE.HemisphereLight('#fff0ce','#695236',2.1);this.scene.add(hemi);
-    const key=new THREE.DirectionalLight('#fff0d3',3.3);key.position.set(-12,23,17);key.castShadow=true;key.shadow.mapSize.set(2048,2048);key.shadow.camera.left=-38;key.shadow.camera.right=38;key.shadow.camera.top=30;key.shadow.camera.bottom=-24;key.shadow.bias=-.00015;this.scene.add(key);
+    const key=new THREE.DirectionalLight('#fff0d3',3.3);key.position.set(-12,23,17);key.castShadow=true;key.shadow.mapSize.set(2048,2048);key.shadow.camera.left=-38;key.shadow.camera.right=38;key.shadow.camera.top=30;key.shadow.camera.bottom=-24;key.shadow.camera.near=1;key.shadow.camera.far=100;key.shadow.camera.updateProjectionMatrix();key.shadow.bias=-.00015;key.shadow.normalBias=.025;this.scene.add(key);
+    this.keyLight=key;this.scene.add(key.target);
     const fill=new THREE.DirectionalLight('#f6d69a',1.15);fill.position.set(20,10,-10);this.scene.add(fill);
-    const rim=new THREE.PointLight('#ffd18a',28,62);rim.position.set(2,10,-3);this.scene.add(rim);
+    const rim=new THREE.PointLight('#ffd18a',28,62);rim.position.set(2,10,-3);this.scene.add(rim);this.rimLight=rim;
     this.discoLights=Array.from({length:3},()=>{const light=new THREE.PointLight('#ff40c9',0,32,1.5);light.visible=false;this.scene.add(light);return light;});
   }
   stopDiscoEffects(immediate=false){
@@ -551,8 +629,15 @@ export class WorldView {
   setupLandscape(){
     this.terrainRidges=makeDistantTerrain();this.world.add(this.terrainRidges);
     this.volcanoes=Array(5).fill(null);this.syncVolcanoes(8);
-    const ground=mesh(new THREE.PlaneGeometry(2600,900),mat('#94794e',.98),0,-.12,-400);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;this.world.add(ground);this.ground=ground;
-    const strip=softMesh(2600,.24,7,mat('#c5a36b',.92),0,.05,0,.08);this.world.add(strip);this.runway=strip;
+    const ground=mesh(new THREE.PlaneGeometry(2600,900),mat('#94794e',.98),0,-.12,-400);ground.rotation.x=-Math.PI/2;ground.castShadow=false;ground.receiveShadow=true;this.world.add(ground);this.ground=ground;
+    const groundMap=makeSandTexture().clone();
+    groundMap.repeat.set(2600/12,900/12);groundMap.needsUpdate=true;ground.material.map=groundMap;
+    const strip=softMesh(2600,.24,7,mat('#c5a36b',.92),0,.05,0,.08);strip.castShadow=false;this.world.add(strip);this.runway=strip;
+    // Use world-sized UVs so the texture stays sharp along the endless track.
+    strip.geometry=strip.geometry.clone();
+    const stripPos=strip.geometry.getAttribute('position'),stripUV=strip.geometry.getAttribute('uv');
+    for(let i=0;i<stripPos.count;i++)stripUV.setXY(i,stripPos.getX(i)/12,stripPos.getZ(i)/12);
+    stripUV.needsUpdate=true;strip.material.map=makeSandTexture();
     this.environmentPieces=[];this.backdropCenter=null;
     for(let i=0;i<14;i++){
       const setpiece=makeSavannaBackdrop(0,i);
@@ -616,7 +701,11 @@ export class WorldView {
   }
   syncObjects(game,mode){
     if(this.creatorViews.length===0){
-      this.creatorViews=game.creators.map((c)=>{const view=makeCreator(c.profile,game.creators.indexOf(c));view.userData.baseScale=1;this.world.add(view);return view;});
+      this.creatorViews=game.creators.map((c)=>{
+        const view=makeCreator(c.profile,game.creators.indexOf(c));
+        view.userData.baseScale=1;view.userData.contact=contactShadow(.75,.44,.24);
+        this.world.add(view,view.userData.contact);return view;
+      });
     }
     for(let i=0;i<game.creators.length;i++){
       const data=game.creators[i],view=this.creatorViews[i];
@@ -639,21 +728,35 @@ export class WorldView {
       view.userData.nameTag.position.copy(labelRest).lerp(labelFallen,fall);
       view.scale.setScalar(view.userData.baseScale);
       view.userData.hit=data.hit;
+      const shadow=view.userData.contact;
+      shadow.position.set(gx+.12*fall,.183,mode==="gallery"?-.5:.4*fall);
+      shadow.scale.set(.75+fall*.55,.44+fall*.28,1);
     }
     if(this.itemViews.length===0){
       this.itemViews=game.items.map(()=>{
         const holder=new THREE.Group();holder.userData.variants={};
-        for(const kind of ['burger','spring','poop','disco','lion','lemon']){const variant=makeGroundItem(kind);variant.visible=false;holder.add(variant);holder.userData.variants[kind]=variant;}
+        this.itemGroundOffsets??={};
+        for(const kind of ['burger','spring','poop','disco','lion','lemon']){
+          const variant=makeGroundItem(kind);
+          if(this.itemGroundOffsets[kind]==null){
+            const bounds=new THREE.Box3().setFromObject(variant,true);
+            this.itemGroundOffsets[kind]=-bounds.min.y;
+          }
+          variant.position.y=this.itemGroundOffsets[kind];
+          variant.visible=false;holder.add(variant);holder.userData.variants[kind]=variant;
+        }
+        holder.userData.contact=contactShadow(1.05,.62,.24);
+        holder.userData.contact.position.y=.012;holder.add(holder.userData.contact);
         this.world.add(holder);return holder;
       });
     }
     for(let i=0;i<game.items.length;i++){
       const data=game.items[i],holder=this.itemViews[i];if(!holder)continue;
-      holder.position.set(data.x,.12,data.z);holder.visible=!(data.used&&['burger','lemon'].includes(data.type));
+      holder.position.set(data.x,.17,data.z);holder.visible=!(data.used&&['burger','lemon'].includes(data.type));
       for(const [kind,variant] of Object.entries(holder.userData.variants))variant.visible=kind===data.type;
       const spring=holder.userData.variants.spring,springAge=data.hitAtTotal==null?Infinity:Math.max(0,game.totalTime-data.hitAtTotal);
       const springWave=data.type==='spring'&&data.used&&springAge<1.2?Math.sin(springAge*15)*Math.exp(-springAge*3):0;
-      spring.scale.y=1-.32*springWave;spring.position.y=Math.max(0,-springWave)*.18;
+      spring.scale.y=1-.32*springWave;spring.position.y=this.itemGroundOffsets.spring;
       spring.rotation.z=data.used&&data.type==='spring'?springWave*.09:Math.sin(game.totalTime*3+i)*.025;
     }
   }
@@ -771,6 +874,17 @@ export class WorldView {
       const targetX=mode==='gallery'?146:mode==='game'?game.cannonX+5:8,targetY=mode==='gallery'?5.2:6.2;
       cam.position.x=THREE.MathUtils.lerp(cam.position.x,targetX,lerpFactor);cam.position.y=THREE.MathUtils.lerp(cam.position.y,targetY,lerpFactor);cam.lookAt(cam.position.x,targetY,0);
     }
+    // Keep the light and shadow map near the action throughout the endless run.
+    const lightX=Math.round(cam.position.x/.04)*.04;
+    this.keyLight.position.set(lightX-12,23,17);
+    this.keyLight.target.position.set(lightX,0,0);
+    this.rimLight.position.set(cam.position.x-6,10,-3);
+    const shadowHeight=Math.max(0,this.player.position.y-1.3);
+    this.playerShadow.visible=mode==='game'&&['flight','paused','eating','poop','lemonScene'].includes(game.state)&&shadowHeight<18;
+    this.playerShadow.position.set(this.player.position.x,.184,this.player.position.z);
+    const spread=1+Math.min(shadowHeight,18)*.035;
+    this.playerShadow.scale.set(.65*spread,.39*spread,1);
+    this.playerShadow.material.opacity=.24*(1-THREE.MathUtils.smoothstep(shadowHeight,3,18));
     const groundCenter=Math.round(cam.position.x/1200)*1200;
     this.ground.position.x=groundCenter;this.runway.position.x=groundCenter;
     this.terrainRidges.position.x=groundCenter;

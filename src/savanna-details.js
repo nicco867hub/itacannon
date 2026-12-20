@@ -14,7 +14,7 @@ export function makeFoliage(lobes,seed=0){
   const parts=[],color=new THREE.Color();
   for(let n=0;n<lobes.length;n++){
     const [x,y,z,sx,sy,sz,tint]=lobes[n];
-    const geo=new THREE.SphereGeometry(1,12,8);
+    const geo=new THREE.SphereGeometry(1,18,12);
     const pos=geo.getAttribute('position'),colors=[];
     const base=new THREE.Color(tint),phase=seed*.71+n*2.39;
     for(let i=0;i<pos.count;i++){
@@ -24,6 +24,17 @@ export function makeFoliage(lobes,seed=0){
       pos.setXYZ(i,px*radius,py*radius,pz*radius);
       color.copy(base).multiplyScalar(.88+Math.max(0,py)*.16+grain*.055);
       colors.push(color.r,color.g,color.b);
+    }
+    // Average normals at the duplicated sphere seams and poles after deformation.
+    geo.computeVertexNormals();
+    const normals=geo.getAttribute('normal'),seams=new Map(),normal=new THREE.Vector3();
+    for(let i=0;i<pos.count;i++){
+      const key=[pos.getX(i),pos.getY(i),pos.getZ(i)].map(n=>Math.round(n*1e5)).join(',');
+      if(!seams.has(key))seams.set(key,{sum:new THREE.Vector3(),ids:[]});
+      const seam=seams.get(key);seam.sum.add(normal.fromBufferAttribute(normals,i));seam.ids.push(i);
+    }
+    for(const seam of seams.values()){
+      seam.sum.normalize();for(const i of seam.ids)normals.setXYZ(i,seam.sum.x,seam.sum.y,seam.sum.z);
     }
     geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
     geo.scale(sx,sy,sz);geo.translate(x,y,z);parts.push(geo);
@@ -43,6 +54,8 @@ export function makeShrubField(){
       .36+random()*.19,.28+random()*.22,.34+random()*.18,shades[i%shades.length]]);
   }
   const prototype=makeFoliage(lobes,71);
+  prototype.geometry.computeBoundingBox();
+  prototype.geometry.translate(0,-prototype.geometry.boundingBox.min.y-.08,0);
   const bushes=new THREE.InstancedMesh(prototype.geometry,prototype.material,12);
   bushes.frustumCulled=false;group.add(bushes);
 

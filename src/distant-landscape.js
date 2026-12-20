@@ -16,7 +16,10 @@ export function makeSkyDome(){
       varying vec3 direction;
       void main(){
         float elevation=normalize(direction).y;
-        gl_FragColor=vec4(mix(horizon,zenith,smoothstep(0.0,0.42,elevation)),1.0);
+        vec3 sky=mix(horizon,zenith,smoothstep(0.0,0.42,elevation));
+        // A tiny stable dither keeps the broad sky gradient free of color bands.
+        float noise=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+        gl_FragColor=vec4(sky+(noise-.5)/255.0,1.0);
       }
     `,
     side:THREE.BackSide,depthWrite:false,depthTest:false,toneMapped:false
