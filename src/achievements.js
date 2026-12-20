@@ -4,6 +4,7 @@ export const ACHIEVEMENTS=[
   {id:'trimon',name:'Trimon',description:'Colpisci TheRealMarza una volta.'},
   {id:'compilation',name:'Compilation',description:'Raccogli il limone una volta.'},
   {id:'lion',name:'Il leone',description:'Raccogli il leone una volta.'},
+  {id:'ciccione',name:'Ciccione',description:'Mangia un panino una volta.'},
   {id:'supreme',name:'Cannoniere Supremo',description:'Percorri 5.000 metri in una singola run.'},
   {id:'cannon-king',name:'Il Re Cannoniere',description:'Percorri 10.000 metri in una singola run.'},
   {id:'lion-king',name:'Il Re Leone',description:'Raccogli due leoni nella stessa run.'}
@@ -33,6 +34,7 @@ export class AchievementManager {
     return this.unlock('first-run');
   }
   onEvent(event){
+    if(event.type==='burgerEaten')return this.unlock('ciccione');
     if(event.type==='creator'){
       if(event.creator.slug==='pesh')return this.unlock('aura');
       if(event.creator.slug==='therealmarza')return this.unlock('trimon');

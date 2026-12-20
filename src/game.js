@@ -91,6 +91,7 @@ export class GameModel {
       }
       this.player.vx=0;this.player.vy=0;this.player.y=.76;this.player.rotation=0;
       if(this.specialProgress>=1){
+        if(this.state==='eating')this.creatorEvents.push({type:'burgerEaten'});
         if(this.state==='lemonScene')this.creatorEvents.push({type:'lemonEnd'});
         this.beginRearm();
       }

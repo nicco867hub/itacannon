@@ -479,15 +479,29 @@ function makeCreator(profile,index){
 function makeCannon(){
   const root=new THREE.Group();root.position.set(-2.3,.14,-.3);
   const metal=mat('#8295ab',.32,.68), darkMetal=mat('#344b64',.43,.6), gold=mat('#f2b951',.33,.43), wood=mat('#704f44',.58,.1);
-  const carriage=softMesh(2.4,.42,1.05,wood,0,.75,0,.16);carriage.rotation.z=-.08;root.add(carriage);
+  // Two side rails leave the full swept path of the barrel clear.
+  // The wheel mounts and pivot supports sit outside the barrel's width.
+  for(const side of [-1,1]){
+    const rail=softMesh(2.4,.42,.20,wood,0,.75,side*.88,.09);
+    rail.rotation.z=-.08;root.add(rail);
+    const upright=softMesh(.34,.59,.20,darkMetal,.03,1.02,side*.88,.09);
+    root.add(upright);
+    const bearing=mesh(new THREE.CylinderGeometry(.19,.19,.23,24),gold,.03,1.25,side*.88);
+    bearing.rotation.x=Math.PI/2;root.add(bearing);
+    const axle=mesh(new THREE.CylinderGeometry(.12,.12,.34,18),metal,-.28,.72,side*.99);
+    axle.rotation.x=Math.PI/2;root.add(axle);
+  }
+  const crossbeam=softMesh(.38,.24,1.85,wood,.94,.39,0,.08);root.add(crossbeam);
+  for(const side of [-1,1]){
+    const foot=softMesh(.27,.39,.19,darkMetal,.94,.57,side*.88,.06);root.add(foot);
+  }
   const wheels=[];
   for(const s of [-1,1]){
-    const wheelRig=new THREE.Group();wheelRig.position.set(-.28,.72,s*.63);root.add(wheelRig);wheels.push(wheelRig);
+    const wheelRig=new THREE.Group();wheelRig.position.set(-.28,.72,s*1.10);root.add(wheelRig);wheels.push(wheelRig);
     const wheel=mesh(new THREE.CylinderGeometry(.68,.68,.22,40),darkMetal);wheel.rotation.x=Math.PI/2;wheelRig.add(wheel);
     const hub=mesh(new THREE.CylinderGeometry(.19,.19,.25,24),gold,0,0,s*.035);hub.rotation.x=Math.PI/2;wheelRig.add(hub);
     for(let i=0;i<8;i++){const spoke=mesh(new THREE.BoxGeometry(.075,.47,.06),metal,0,0,s*.12);spoke.rotation.z=i*Math.PI/4;wheelRig.add(spoke);}
   }
-  const support=mesh(new THREE.CylinderGeometry(.16,.3,.76,9),darkMetal,0,.43,0);support.rotation.z=-.15;root.add(support);
   const pivot=new THREE.Group();pivot.position.set(.03,1.25,0);root.add(pivot);
   const barrel=new THREE.Group();pivot.add(barrel);
   const barrelMat=new THREE.MeshStandardMaterial({color:'#8295ab',roughness:.34,metalness:.68,side:THREE.DoubleSide});
