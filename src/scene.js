@@ -76,15 +76,15 @@ function makeAcacia(x,height,variant=0){
     branch.position.copy(start).add(end).multiplyScalar(.5);branch.quaternion.setFromUnitVectors(v(0,1,0),direction.normalize());tree.add(branch);
   };
   const canopyY=height*.91,canopyMat=leafMats[variant%leafMats.length];
-  addBranch(-2.4,canopyY-.12,.17);addBranch(2.4,canopyY-.12,.17);
-  addBranch(-1.35,canopyY+.08,.12);addBranch(1.35,canopyY+.08,.12);
-  const canopy=mesh(new THREE.SphereGeometry(1,24,14),canopyMat,0,canopyY,0);canopy.scale.set(3.05,.43,1.12);tree.add(canopy);
+  addBranch(-3.45,canopyY-.12,.19);addBranch(3.45,canopyY-.12,.19);
+  addBranch(-1.9,canopyY+.08,.13);addBranch(1.9,canopyY+.08,.13);
+  const canopy=mesh(new THREE.SphereGeometry(1,24,14),canopyMat,0,canopyY,0);canopy.scale.set(4.4,.58,1.65);tree.add(canopy);
   const clusters=[[-2.25,.31,1.12,.42],[-.85,.54,1.35,.49],[.9,.45,1.38,.46],[2.35,.27,1.05,.4],[0,-.08,1.48,.37]];
   for(let i=0;i<clusters.length;i++){
-    const [cx,dy,sx,sy]=clusters[i],crown=mesh(new THREE.SphereGeometry(1,18,12),leafMats[(variant+i)%leafMats.length],cx,canopyY+dy,0);
-    crown.scale.set(sx,sy,.98-(i%2)*.12);tree.add(crown);
+    const [cx,dy,sx,sy]=clusters[i],crown=mesh(new THREE.SphereGeometry(1,18,12),leafMats[(variant+i)%leafMats.length],cx*1.42,canopyY+dy*1.25,0);
+    crown.scale.set(sx*1.42,sy*1.25,(.98-(i%2)*.12)*1.4);tree.add(crown);
   }
-  const highlight=mesh(new THREE.SphereGeometry(1,20,10),mat('#969659',.98),-.28,canopyY+.48,0);highlight.scale.set(1.92,.17,.72);tree.add(highlight);
+  const highlight=mesh(new THREE.SphereGeometry(1,20,10),mat('#969659',.98),-.4,canopyY+.6,0);highlight.scale.set(2.72,.21,1.03);tree.add(highlight);
   return tree;
 }
 function treeBranch(root,start,end,baseRadius,tipRadius,material){
@@ -100,11 +100,11 @@ function makeBaobab(x,height,variant){
   const trunk=mesh(trunkGeo,bark);tree.add(trunk);
   for(let i=0;i<5;i++){
     const a=i*Math.PI*2/5+variant*.4,dx=Math.cos(a),dz=Math.sin(a)*.56;
-    const start=v(dx*.16,trunkHeight*.79,dz*.16),joint=v(dx*1.25,trunkHeight+height*.09,dz*1.25);
-    const tip=v(dx*(1.85+(i%2)*.3),height*(.88+(i%3)*.035),dz*1.85);
+    const start=v(dx*.16,trunkHeight*.79,dz*.16),joint=v(dx*1.55,trunkHeight+height*.09,dz*1.55);
+    const tip=v(dx*(2.35+(i%2)*.35),height*(.88+(i%3)*.035),dz*2.35);
     treeBranch(tree,start,joint,.24,.14,bark);treeBranch(tree,joint,tip,.14,.065,bark);
     const crown=mesh(new THREE.SphereGeometry(1,14,9),leaves,tip.x,tip.y,tip.z);
-    crown.scale.set(.85+(i%2)*.22,.39+(i%3)*.07,.71);tree.add(crown);
+    crown.scale.set(1.25+(i%2)*.28,.49+(i%3)*.08,1.03);tree.add(crown);
   }
   return tree;
 }
