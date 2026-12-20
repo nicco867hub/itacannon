@@ -14,6 +14,31 @@ function orientPilot(root,heading){
   pilotBelly.set(Math.sin(heading),-Math.cos(heading),0);
   pilotBasis.makeBasis(pilotSide,pilotForward,pilotBelly);root.quaternion.setFromRotationMatrix(pilotBasis);
 }
+// Independent, smoothly interpolated poses keep the arms from moving in a swim cycle.
+function flightNoise(time,side,channel){
+  const index=Math.floor(time),u=time-index;
+  const sample=i=>{
+    let n=Math.imul(i+side*1031+channel*7919,0x45d9f3b);
+    n=Math.imul(n^(n>>>16),0x45d9f3b);
+    return ((n^(n>>>16))>>>0)/2147483648-1;
+  };
+  const a=sample(index-1),b=sample(index),c=sample(index+1),d=sample(index+2);
+  return THREE.MathUtils.clamp(b+.5*u*(c-a+u*(2*a-5*b+4*c-d+u*(3*(b-c)+d-a))),-1,1);
+}
+export function flightArmMotion(t,side,fall,flap,bodyLag){
+  const sign=side===0?-1:1;
+  const clock=t*(side===0?2.12:1.83)+.28*Math.sin(t*1.7+side*2)+.13*Math.sin(t*3.1+side*4);
+  const reach=flightNoise(clock,side,0),twist=flightNoise(clock,side,1);
+  const spread=flightNoise(clock,side,2),bend=flightNoise(clock,side,3);
+  const launch=THREE.MathUtils.smoothstep(t,0,.18);
+  return {
+    x:launch*THREE.MathUtils.clamp(reach*(1.55+.7*fall)+bodyLag*.2+sign*flap*.35,-2.35,2.35),
+    y:launch*twist*(.17+.13*fall),
+    z:sign*(.32*(1-launch)+launch*(.94+.49*spread+.15*fall)),
+    elbowX:-.22+launch*bend*.23,
+    elbowZ:-sign*(.24+launch*.16*twist)
+  };
+}
 const armDown=new THREE.Vector3(0,-1,0);
 function reachHand(shoulder,elbow,target,side){
   const start=shoulder.position,aim=target.clone().sub(start),distance=aim.length();
@@ -831,12 +856,9 @@ export class WorldView {
       pose.armPivots[0].position.z=.06;pose.armPivots[1].position.z=.06;
       pose.armPivots[0].scale.y=1;pose.armPivots[1].scale.y=1;
       for(let side=0;side<2;side++){
-        const sign=side===0?-1:1,phase=t*8.6+side*Math.PI;
-        const arm=pose.armPivots[side],elbow=pose.forearms[side];
-        // Alternating circles in the shoulder plane, with the elbows following.
-        arm.rotation.set(phase+.24*Math.sin(t*3.7+side)+sign*flap*.55+bodyLag*.2,
-          sign*.12*Math.sin(phase),sign*(.62+.14*fall+.1*Math.sin(phase)));
-        elbow.rotation.set(-.3-.18*fall+.12*Math.cos(phase),0,-sign*(.2+.12*Math.sin(phase)));
+        const motion=flightArmMotion(t,side,fall,flap,bodyLag);
+        pose.armPivots[side].rotation.set(motion.x,motion.y,motion.z);
+        pose.forearms[side].rotation.set(motion.elbowX,0,motion.elbowZ);
 
       }
       pose.legs[0].rotation.z=-.35+bodyLag*.28+Math.sin(game.elapsed*5+p.spin)*.25;pose.legs[1].rotation.z=.35+bodyLag*.28-Math.sin(game.elapsed*5+p.spin)*.25;
