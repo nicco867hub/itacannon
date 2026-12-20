@@ -5,6 +5,7 @@ import {makeDistantTerrain,makeVolcano,makeSkyDome,duneHeight} from './distant-l
 import {seededRandom,makeFoliage,makeShrubField,placeShrubField} from './savanna-details.js';
 import { CREATORS, ZONES } from './creators.js';
 import { CANNON_MUZZLE_OFFSET, BURGER_BITE_PHASES } from './game.js';
+import { FrameQuality } from './frame-quality.js';
 
 const v=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const randomBetween=(min,max)=>min+Math.random()*(max-min);
@@ -671,13 +672,15 @@ function makeCannon(){
 export class WorldView {
   constructor(canvas,onResize){
     this.canvas=canvas;this.scene=new THREE.Scene();this.scene.background=new THREE.Color(ZONES[0].sky);this.scene.fog=new THREE.Fog(ZONES[0].fog,60,225);
-    this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,matchMedia('(any-pointer: coarse)').matches?1.5:2));this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.12;
+    this.mobile=matchMedia('(any-pointer: coarse)').matches;
+    this.quality=new FrameQuality(this.mobile);
+    this.renderer=new THREE.WebGLRenderer({canvas,antialias:!this.mobile,alpha:false,powerPreference:this.mobile?'default':'high-performance'});
+    this.renderer.setPixelRatio(this.quality.pixelRatio(window.devicePixelRatio));this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.12;
     this.camera=new THREE.PerspectiveCamera(36,1,.1,1600);this.camera.position.set(0,8,32);this.camera.lookAt(0,8,0);this.scene.add(this.camera);
     this.world=new THREE.Group();this.scene.add(this.world);
     this.skyDome=makeSkyDome();this.camera.add(this.skyDome);
     this.flightArmQuaternions=[new THREE.Quaternion(),new THREE.Quaternion()];this.flightArmsActive=false;
-    this.hitEffects=[];this.particles=[];this.itemViews=[];this.reduced=false;this.discoSky=new THREE.Color();this.discoFog=new THREE.Color();this.discoGround=new THREE.Color();this.discoVisualFade=0;this.discoResetTimer=0;
+    this.hitEffects=[];this.particles=[];this.itemViews=[];this.reduced=this.mobile;this.discoSky=new THREE.Color();this.discoFog=new THREE.Color();this.discoGround=new THREE.Color();this.zoneSky=new THREE.Color();this.zoneFog=new THREE.Color();this.zoneLand=new THREE.Color();this.discoVisualFade=0;this.discoResetTimer=0;
     this.shrubSeed=0;
     this.setupLights();this.setupLandscape();this.cannon=makeCannon();this.world.add(this.cannon);
     this.player=createPlayer();this.world.add(this.player);
@@ -694,7 +697,7 @@ export class WorldView {
   }
   setupLights(){
     const hemi=new THREE.HemisphereLight('#fff0ce','#695236',2.1);this.scene.add(hemi);
-    const key=new THREE.DirectionalLight('#fff0d3',3.3);key.position.set(-12,23,17);key.castShadow=true;const shadowSize=matchMedia('(any-pointer: coarse)').matches?1024:2048;key.shadow.mapSize.set(shadowSize,shadowSize);key.shadow.camera.left=-38;key.shadow.camera.right=38;key.shadow.camera.top=30;key.shadow.camera.bottom=-24;key.shadow.camera.near=1;key.shadow.camera.far=100;key.shadow.camera.updateProjectionMatrix();key.shadow.bias=-.00015;key.shadow.normalBias=.025;this.scene.add(key);
+    const key=new THREE.DirectionalLight('#fff0d3',3.3);key.position.set(-12,23,17);key.castShadow=true;const shadowSize=this.mobile?512:1024;key.shadow.mapSize.set(shadowSize,shadowSize);key.shadow.camera.left=-38;key.shadow.camera.right=38;key.shadow.camera.top=30;key.shadow.camera.bottom=-24;key.shadow.camera.near=1;key.shadow.camera.far=100;key.shadow.camera.updateProjectionMatrix();key.shadow.bias=-.00015;key.shadow.normalBias=.025;this.scene.add(key);
     this.keyLight=key;this.scene.add(key.target);
     const fill=new THREE.DirectionalLight('#f6d69a',1.15);fill.position.set(20,10,-10);this.scene.add(fill);
     const rim=new THREE.PointLight('#ffd18a',28,62);rim.position.set(2,10,-3);this.scene.add(rim);this.rimLight=rim;
@@ -706,7 +709,7 @@ export class WorldView {
     for(const light of this.discoLights){light.intensity=0;light.visible=false;}
   }
   setupLandscape(){
-    this.terrainRidges=makeDistantTerrain();this.world.add(this.terrainRidges);
+    this.terrainRidges=makeDistantTerrain(this.mobile);this.world.add(this.terrainRidges);
     this.terrainRidges.material.map=makeSandTexture();
     this.volcanoes=Array(5).fill(null);this.syncVolcanoes(8);
     const ground=mesh(new THREE.PlaneGeometry(2600,900),mat('#94794e',.98),0,-.12,-400);ground.rotation.x=-Math.PI/2;ground.castShadow=false;ground.receiveShadow=true;this.world.add(ground);this.ground=ground;
@@ -721,12 +724,16 @@ export class WorldView {
     this.environmentPieces=[];this.backdropCenter=null;
     for(let i=0;i<14;i++){
       const setpiece=makeSavannaBackdrop(0,i);
+      // Distant vegetation already has contact shadows. Avoid rendering it into the shadow map on mobile.
+      if(this.mobile)setpiece.traverse(part=>{part.castShadow=false;});
       this.world.add(setpiece);this.environmentPieces.push(setpiece);
     }
     this.syncBackdrop(8);
-    this.floorLines=[];
     const dashMat=mat('#f3d9a5',.86,0,{transparent:true,opacity:.2});
-    for(let i=0;i<130;i++){const dash=mesh(new THREE.BoxGeometry(4,.025,.04),dashMat,-640+i*10,.185,0);dash.castShadow=false;this.world.add(dash);this.floorLines.push(dash);}
+    this.floorLines=new THREE.InstancedMesh(new THREE.BoxGeometry(4,.025,.04),dashMat,130);
+    const transform=new THREE.Matrix4();
+    for(let i=0;i<130;i++)this.floorLines.setMatrixAt(i,transform.makeTranslation(i*10,.185,0));
+    this.floorLines.receiveShadow=true;this.world.add(this.floorLines);
   }
   resetEnvironment(newRun=false){
     if(newRun)this.shrubSeed=(Math.random()*0x7fffffff)|0;
@@ -791,6 +798,9 @@ export class WorldView {
     this.renderer.setSize(width,height,false);this.camera.aspect=aspect;
     const distance=THREE.MathUtils.clamp(30*(1.72/aspect),28,58);this.camera.position.z=distance;
     this.camera.updateProjectionMatrix();
+  }
+  observeFrame(dt){
+    if(this.quality.sample(dt))this.renderer.setPixelRatio(this.quality.pixelRatio(window.devicePixelRatio));
   }
   syncObjects(game,mode){
     if(this.creatorViews.length===0){
@@ -970,13 +980,13 @@ export class WorldView {
     const cam=this.camera,lerpFactor=1-Math.exp(-dt*5.5),inFlight=mode==='game'&&(game.state==='flight'||game.state==='paused'||game.state==='over'||game.state==='eating'||game.state==='poop'||game.state==='lemonScene');
     if(inFlight){
       const targetX=p.x+5,targetY=THREE.MathUtils.clamp(p.y+1,6,240);
-      cam.position.x=THREE.MathUtils.lerp(cam.position.x,targetX,lerpFactor);cam.position.y=THREE.MathUtils.lerp(cam.position.y,targetY,lerpFactor);cam.lookAt(cam.position.x,targetY,0);cam.updateMatrixWorld();
+      cam.position.x=THREE.MathUtils.lerp(cam.position.x,targetX,lerpFactor);cam.position.y=THREE.MathUtils.lerp(cam.position.y,targetY,lerpFactor);cam.lookAt(cam.position.x,cam.position.y,0);cam.updateMatrixWorld();
     }else if(mode==='game'&&game.state==='rearming'){
       const t=game.rearmProgress,targetX=game.player.x+5,targetY=THREE.MathUtils.clamp(game.player.y+1,6,9.5);
-      cam.position.x=THREE.MathUtils.lerp(cam.position.x,targetX,lerpFactor);cam.position.y=THREE.MathUtils.lerp(cam.position.y,targetY,lerpFactor);cam.lookAt(cam.position.x,targetY,0);
+      cam.position.x=THREE.MathUtils.lerp(cam.position.x,targetX,lerpFactor);cam.position.y=THREE.MathUtils.lerp(cam.position.y,targetY,lerpFactor);cam.lookAt(cam.position.x,cam.position.y,0);
     }else{
       const targetX=mode==='gallery'?146:mode==='game'?game.cannonX+5:8,targetY=mode==='gallery'?5.2:6.2;
-      cam.position.x=THREE.MathUtils.lerp(cam.position.x,targetX,lerpFactor);cam.position.y=THREE.MathUtils.lerp(cam.position.y,targetY,lerpFactor);cam.lookAt(cam.position.x,targetY,0);
+      cam.position.x=THREE.MathUtils.lerp(cam.position.x,targetX,lerpFactor);cam.position.y=THREE.MathUtils.lerp(cam.position.y,targetY,lerpFactor);cam.lookAt(cam.position.x,cam.position.y,0);
     }
     // Keep the light and shadow map near the action throughout the endless run.
     const lightX=Math.round(cam.position.x/.04)*.04;
@@ -994,8 +1004,9 @@ export class WorldView {
     this.terrainRidges.position.x=groundCenter;
     this.syncVolcanoes(cam.position.x);
     const dashStart=Math.floor((cam.position.x-640)/10)*10;
-    for(let i=0;i<this.floorLines.length;i++)this.floorLines[i].position.x=dashStart+i*10;
+    this.floorLines.position.x=dashStart;
     this.syncBackdrop(cam.position.x);
+    if(this.mobile)for(const piece of this.environmentPieces)piece.visible=Math.abs(piece.position.x-cam.position.x)<160;
     const zone=ZONES.reduce((prev,z)=>p.x>=z.start?z:prev,ZONES[0]);
     if(game.discoRemaining>0){this.discoVisualFade=1;this.discoResetTimer=0;}
     else{this.discoVisualFade=Math.max(0,this.discoVisualFade-dt/.8);this.discoResetTimer=Math.max(0,this.discoResetTimer-dt);}
@@ -1004,8 +1015,8 @@ export class WorldView {
     if(this.discoResetTimer>0){
       this.scene.background.set(zone.sky);this.scene.fog.color.set(zone.fog);this.ground.material.color.set(zone.land);
     }else{
-      this.scene.background.lerp(new THREE.Color(zone.sky),1-Math.exp(-dt*paletteRate));this.scene.fog.color.lerp(new THREE.Color(zone.fog),1-Math.exp(-dt*paletteRate));
-      const landColor=new THREE.Color(zone.land);this.ground.material.color.lerp(landColor,1-Math.exp(-dt*landRate));
+      this.scene.background.lerp(this.zoneSky.set(zone.sky),1-Math.exp(-dt*paletteRate));this.scene.fog.color.lerp(this.zoneFog.set(zone.fog),1-Math.exp(-dt*paletteRate));
+      this.ground.material.color.lerp(this.zoneLand.set(zone.land),1-Math.exp(-dt*landRate));
     }
     if(this.discoVisualFade>0){
       const hue=(game.totalTime*.12)%1,blend=1-Math.exp(-dt*2.2);

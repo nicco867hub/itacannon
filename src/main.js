@@ -221,20 +221,22 @@ $('sound-toggle').addEventListener('click',()=>{audio.toggle();audio.recoverPlay
 $('music-toggle').addEventListener('click',()=>{audio.toggleBackground();updateAudioButtons();});
 const slider=$('volume-slider');slider.value=Math.round(audio.volume*100);$('volume-value').textContent=slider.value+'%';slider.addEventListener('input',()=>{audio.setVolume(Number(slider.value)/100);$('volume-value').textContent=slider.value+'%';});
 
-let prev=performance.now();
+let prev=performance.now(),nextHudUpdate=0;
+document.addEventListener('visibilitychange',()=>{prev=performance.now();world.quality.reset();});
 function frame(now){
-  const dt=Math.min(.05,(now-prev)/1000);prev=now;
+  const rawDt=(now-prev)/1000,dt=Math.min(.05,Math.max(0,rawDt));prev=now;
+  if(document.hidden){requestAnimationFrame(frame);return;}
+  world.observeFrame(rawDt);
   game.update(dt);drainEvents();
   if((screen!=='playing'||game.state!=='flight')&&audio.launchSources.size)audio.stopLaunchSound();
   if(screen==='playing')queueAchievements(achievements.checkDistance(game.distance));
   pumpAchievementBanner();
-  if(screen==='playing'||screen==='pause')updateHud();
+  if((screen==='playing'||screen==='pause')&&now>=nextHudUpdate){updateHud();nextHudUpdate=now+100;}
   if(game.state==='over'&&lastState!=='over')showEnd();
   if(screen==='playing'){
     const aiming=game.state==='aim',flying=game.state==='flight';
     $('action-button').classList.toggle('hidden',!aiming);
     if((!flying||game.combo<2)&&comboTimer)hideCombo();
-    if(aiming)$('action-button').firstChild.textContent='SPARA';
   }
   const mode=screen==='playing'||screen==='pause'||screen==='over'?'game':screen==='characters'?'gallery':'menu';
   world.update(game,dt,mode);world.updateParticles(dt);

@@ -36,8 +36,8 @@ export function duneHeight(x,z){
   const detail=.5+.5*Math.sin(phase*23-z*.072+Math.sin(phase*8)*.6);
   return -.14+edge*(.7+wave*2.7+detail*1.15);
 }
-export function makeDistantTerrain(){
-  const geometry=new THREE.PlaneGeometry(2600,220,520,80);
+export function makeDistantTerrain(mobile=false){
+  const geometry=new THREE.PlaneGeometry(2600,220,mobile?260:520,mobile?48:80);
   geometry.rotateX(-Math.PI/2);
   const positions=geometry.getAttribute('position'),uv=geometry.getAttribute('uv'),colors=[];
   const light=new THREE.Color(1,1,1),warm=new THREE.Color(.96,.91,.82),color=new THREE.Color();
