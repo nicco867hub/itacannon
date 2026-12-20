@@ -860,8 +860,13 @@ export class WorldView {
       });
     }
     for(let i=0;i<game.items.length;i++){
-      const data=game.items[i],holder=this.itemViews[i];if(!holder)continue;
-      holder.position.set(data.x,.17,data.z);holder.visible=!(data.used&&['burger','lemon'].includes(data.type));
+      const departing=mode==='game'?game.departingItems?.[i]:null;
+      const age=game.totalTime-game.departureStartedAt,exiting=departing&&age<CREATOR_EXIT_SECONDS;
+      const data=exiting?departing:game.items[i],holder=this.itemViews[i];if(!holder)continue;
+      const lift=exiting?creatorExitLift(age):0;
+      holder.position.set(data.x,.17+lift,data.z);
+      holder.visible=!(departing&&!exiting&&game.departureFinal)&&!(data.used&&['burger','lemon'].includes(data.type));
+      holder.userData.contact.visible=!exiting;
       for(const [kind,variant] of Object.entries(holder.userData.variants))variant.visible=kind===data.type;
       const spring=holder.userData.variants.spring,springAge=data.hitAtTotal==null?Infinity:Math.max(0,game.totalTime-data.hitAtTotal);
       const springWave=data.type==='spring'&&data.used&&springAge<1.8?Math.sin(springAge*13)*Math.exp(-springAge*2.1):0;

@@ -107,3 +107,14 @@ test('Every stopping scene records nearby creators before rearming',()=>{
     assert.equal(game.departingCreators[0].x,2);assert.equal(game.departingCreators[1],null);
   }
 });
+
+test('Rearming retains nearby ground items for the upward exit',()=>{
+  for(const state of ['flight','eating','poop','lemonScene']){
+    const game=new GameModel();game.state=state;game.shotsUsed=1;game.player.x=10;
+    game.items=[{type:'spring',x:12,used:false},{type:'burger',x:14,used:true},{type:'lion',x:1000,used:false}];
+    game.beginRearm();
+    assert.equal(game.departureType,state);assert.equal(game.departingItems[0].x,12);
+    assert.equal(game.departingItems[1].used,true);assert.equal(game.departingItems[2],null);
+    assert.notEqual(game.departingItems[0],game.items[0]);
+  }
+});

@@ -109,7 +109,9 @@ try{
   await clickElement('#play-button');
   await until(()=>evaluate("!document.querySelector('#loading-screen').classList.contains('visible') && !document.querySelector('#hud').classList.contains('hidden')"),'avvio');
   const metricsAligned="(()=>{const tops=[...document.querySelectorAll('.hud-stats > div small')].map(e=>e.getBoundingClientRect().top);return Math.max(...tops)-Math.min(...tops)<2})()";
+  const metricsSeparated="(()=>{const d=document.querySelector('.hud-distance').getBoundingClientRect(),s=document.querySelector('.hud-stats').getBoundingClientRect(),r=document.querySelector('.hud-right').getBoundingClientRect();return d.left<s.left&&s.right<r.right&&parseFloat(getComputedStyle(document.querySelector('#distance')).fontSize)>parseFloat(getComputedStyle(document.querySelector('#speed')).fontSize)&&!(d.right>s.left&&d.bottom>s.top&&s.bottom>d.top)&&!(s.right>r.left&&s.bottom>r.top&&r.bottom>s.top)})()";
   assert.equal(await evaluate(metricsAligned),true,'Indicatori allineati su desktop');
+  assert.equal(await evaluate(metricsSeparated),true,'Distanza, valori e spinta separati su desktop');
   await clickElement('#pause-button');
   assert.equal(await evaluate("document.querySelector('#pause-screen').classList.contains('visible')"),true,'Pausa durante la mira');
   await clickElement('#resume-button');
@@ -145,6 +147,7 @@ try{
   await tapElement('#play-button');
   await until(()=>evaluate("!document.querySelector('#hud').classList.contains('hidden')"),'avvio mobile');
   assert.equal(await evaluate(metricsAligned),true,'Indicatori allineati su mobile');
+  assert.equal(await evaluate(metricsSeparated),true,'Distanza, valori e spinta separati su mobile');
   await tap(195,430);
   await until(()=>evaluate("document.querySelector('#action-button').classList.contains('hidden')"),'lancio touch');
   assert.equal(await evaluate("document.querySelector('#energy-bar').style.width"),'100%','Il lancio non deve attivare un flap');

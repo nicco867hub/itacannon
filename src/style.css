@@ -123,17 +123,20 @@ html,body{overscroll-behavior:none}
   #home.visible .version-tag{display:block;width:auto;max-width:45%;font-size:8px;line-height:1.4;text-align:right}
 }
 
-/* Keep all run metrics on one baseline. */
-.hud .hud-stats{left:5.2%;top:14%;display:flex;align-items:flex-start;gap:clamp(15px,2.4vw,36px)}
-.hud-stats .hud-distance{position:static}
-.hud-stats .hud-distance strong{margin-top:6px;font:500 14px 'DM Mono',monospace;letter-spacing:normal}
-.hud-stats .hud-distance strong span{margin-left:3px;color:var(--acid);font:500 9px 'DM Mono',monospace}
-@media(max-width:850px){
-  .hud .hud-stats{top:max(92px,22%);right:5%;justify-content:space-between;gap:5px}
-}
-@media(max-width:560px){
-  .hud-stats .hud-distance strong{font-size:12px}
+/* Distance, run metrics and energy occupy separate areas. */
+.hud-metrics{position:absolute;top:max(78px,14%);left:5.2%;right:5.2%;display:grid;grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr);align-items:start}
+.hud .hud-distance,.hud .hud-stats,.hud .hud-right{position:static}
+.hud .hud-distance strong{font:600 clamp(32px,4.2vw,56px)/1 'Space Grotesk',system-ui,sans-serif;letter-spacing:-.055em}
+.hud .hud-distance strong span{font:500 13px 'DM Mono',monospace;letter-spacing:normal;margin-left:4px}
+.hud .hud-stats{display:flex;align-items:flex-start;gap:clamp(16px,2.4vw,36px);padding-top:2px}
+.hud .hud-right{justify-self:end;width:clamp(112px,13vw,170px);text-align:right}
+@media(max-width:700px){
+  .hud-metrics{top:max(76px,12%);grid-template-columns:1fr 1fr;row-gap:12px}
+  .hud .hud-distance{grid-column:1;grid-row:1}
+  .hud .hud-distance strong{font-size:clamp(32px,8.5vw,45px)}
+  .hud .hud-stats{grid-column:1/-1;grid-row:2;justify-self:center;justify-content:center;gap:clamp(14px,4vw,28px)}
+  .hud .hud-right{grid-column:2;grid-row:1;width:112px}
 }
 @media(max-height:520px) and (any-pointer:coarse){
-  .hud .hud-stats{top:max(105px,24%)}
+  .hud-metrics{top:max(66px,15%)}
 }

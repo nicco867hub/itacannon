@@ -37,7 +37,7 @@ export class GameModel {
     this.groundContacts=0;
     this.maxShots=3;this.shotsUsed=0;this.rearmProgress=0;this.rearmDuration=0;this.rearmTo=null;this.rearmFromCannonX=this.cannonX-14;
     this.specialProgress=0;this.specialDuration=0;this.discoRemaining=0;this.lionRemaining=0;
-    this.departingCreators=[];this.departureStartedAt=-Infinity;this.departureType=null;this.departureX=0;this.departureFinal=false;
+    this.departingCreators=[];this.departingItems=[];this.departureStartedAt=-Infinity;this.departureType=null;this.departureX=0;this.departureFinal=false;
     this.energy=100; this.boostedFlaps=0; this.flapRegenProgress=0; this.flap=0;this.flapStroke=-1;this.flapStrokeQueued=false;
     this.distance=0;this.previousDistance=0; this.bounces=0; this.score=0; this.combo=0; this.maxCombo=0;
     this.creatorHits=0; this.creatorEvents=[]; this.newRecord=false;
@@ -127,8 +127,6 @@ export class GameModel {
       if(this.specialProgress>=1){
         if(this.state==='eating')this.creatorEvents.push({type:'burgerEaten'});
         if(this.state==='lemonScene')this.creatorEvents.push({type:'lemonEnd'});
-        this.departureType=this.state;this.departureX=this.player.x;this.departureStartedAt=this.totalTime;this.departureFinal=this.shotsUsed>=this.maxShots;
-        this.departingCreators=this.creators.map(c=>Math.abs(c.x-this.departureX)<48?{...c}:null);
         this.beginRearm();
       }
       return;
@@ -307,6 +305,9 @@ export class GameModel {
   beginRearm(){
     this.stopDiscoEffect('stopped');
     this.stopLionMusic('stopped');
+    this.departureType=this.state;this.departureX=this.player.x;this.departureStartedAt=this.totalTime;this.departureFinal=this.shotsUsed>=this.maxShots;
+    this.departingCreators=this.creators.map(c=>Math.abs(c.x-this.departureX)<48?{...c}:null);
+    this.departingItems=this.items.map(item=>Math.abs(item.x-this.departureX)<48?{...item}:null);
     if(this.shotsUsed>=this.maxShots){this.finish();return;}
     const a=this.angle*Math.PI/180;
     this.cannonX=this.player.x-.03-Math.cos(a)*CANNON_MUZZLE_OFFSET;
