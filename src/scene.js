@@ -926,9 +926,8 @@ export class WorldView {
       this.foodProp.visible=false;
     }else if(this.kissGuest.visible){
       const pose=this.player.userData,t=game.specialProgress;
-      const approach=THREE.MathUtils.smoothstep(t,0,.24),leave=THREE.MathUtils.smoothstep(t,.82,1);
-      const closeness=approach*(1-leave),kiss=Math.sin(t*Math.PI*12)*.5+.5;
-      const turn=THREE.MathUtils.smoothstep(t,0,.16)*(1-THREE.MathUtils.smoothstep(t,.86,1));
+      const closeness=THREE.MathUtils.smoothstep(t,0,.24),kiss=Math.sin(t*Math.PI*12)*.5+.5;
+      const turn=THREE.MathUtils.smoothstep(t,0,.16);
       this.player.position.set(p.x,1.3,this.cannon.position.z);this.player.rotation.set(0,1.02*turn,0);this.player.scale.setScalar(1);
       pose.head.rotation.set(-.03-.025*kiss*closeness,.2*turn,-.10*closeness);
       for(let i=0;i<2;i++)pose.armPivots[i].rotation.z=i===0?-.3:.3;
