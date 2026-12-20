@@ -552,9 +552,9 @@ export class WorldView {
       const fall=fallen?THREE.MathUtils.smoothstep(hitAge,0,.24):0;
       const settle=fallen&&hitAge<.36?Math.sin(hitAge*28)*.055*(1-fall):0;
       const gy=mode==="gallery"?1.19:fallen?data.y-.71*fall:data.y;
-      view.position.set(gx+.24*fall,gy,mode==="gallery"?-.5:0);
-      // Turn toward the direction of travel and pitch face-first toward the ground.
-      view.rotation.set(fall*1.48+settle,fall*Math.PI/2,0,'YXZ');
+      view.position.set(gx+.12*fall,gy,mode==="gallery"?-.5:.4*fall);
+      // Pitch forward toward the viewer; keep a slight three-quarter view.
+      view.rotation.set(fall*1.48+settle,fall*.48,0,'YXZ');
       for(let side=0;side<2;side++){
         const sign=side===0?-1:1,arm=view.userData.armPivots[side],leg=view.userData.legs[side];
         arm.rotation.set(-fall*.68,0,sign*(.42-.17*fall));
