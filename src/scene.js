@@ -40,21 +40,27 @@ export function flightArmMotion(t,side,fall,flap,bodyLag){
   };
 }
 const armDown=new THREE.Vector3(0,-1,0);
-// The hands reach forward, sweep outward and back, then recover beneath the chest.
-export function frogStroke(progress,side){
+// Reach forward, sweep back along the sides, then recover with bent elbows.
+export function swimStroke(progress,side){
   const sign=side===0?-1:1;
-  const directions=[
-    v(sign*.48,.72,.50),v(sign*.96,.12,.28),
-    v(sign*.72,-.63,.28),v(sign*.48,-.38,.79)
+  const poses=[
+    [0,v(sign*.38,-.88,.18),-.18],
+    [.24,v(sign*.42,.89,.20),-.12],
+    [.45,v(sign*.72,.36,.59),-.20],
+    [.70,v(sign*.36,-.90,.25),-.10],
+    [.86,v(sign*.38,-.50,.77),-.95],
+    [1,v(sign*.38,-.88,.18),-.18]
   ];
-  const phase=THREE.MathUtils.clamp(progress,0,1)*4;
-  const index=Math.min(3,Math.floor(phase)),fraction=phase-index;
+  const phase=THREE.MathUtils.clamp(progress,0,1);
+  let index=0;
+  while(index<poses.length-2&&phase>poses[index+1][0])index++;
+  const [start,from,elbowFrom]=poses[index],[end,to,elbowTo]=poses[index+1];
+  const fraction=(phase-start)/(end-start);
   const blend=fraction*fraction*(3-2*fraction);
-  const direction=directions[index].lerp(directions[(index+1)%4],blend).normalize();
+  const direction=from.lerp(to,blend).normalize();
   const shoulder=new THREE.Quaternion().setFromUnitVectors(armDown,direction);
-  const recovery=Math.sin(Math.PI*THREE.MathUtils.clamp(progress,0,1));
-  const elbow=new THREE.Quaternion().setFromEuler(new THREE.Euler(-.18-recovery*.48,0,-sign*recovery*.24));
-  return {shoulder,elbow,weight:THREE.MathUtils.smoothstep(progress,0,.18)*(1-THREE.MathUtils.smoothstep(progress,.80,1)),kick:recovery*recovery};
+  const elbow=new THREE.Quaternion().setFromEuler(new THREE.Euler(THREE.MathUtils.lerp(elbowFrom,elbowTo,blend),0,-sign*.12*Math.sin(Math.PI*phase)));
+  return {shoulder,elbow};
 }
 function reachHand(shoulder,elbow,target,side){
   const start=shoulder.position,aim=target.clone().sub(start),distance=aim.length();
@@ -873,11 +879,11 @@ export class WorldView {
       this.player.scale.setScalar(1.05);
       pose.armPivots[0].position.z=.06;pose.armPivots[1].position.z=.06;
       pose.armPivots[0].scale.y=1;pose.armPivots[1].scale.y=1;
-      const strokeProgress=flap>0?THREE.MathUtils.clamp(1-flap/(game.flapStrength||1),0,1):1;
-      const strokeWeight=THREE.MathUtils.smoothstep(strokeProgress,0,.18)*(1-THREE.MathUtils.smoothstep(strokeProgress,.80,1));
+      const strokeProgress=game.flapStroke>=0?game.flapStroke:1;
+      const strokeWeight=THREE.MathUtils.smoothstep(strokeProgress,0,.12)*(1-THREE.MathUtils.smoothstep(strokeProgress,.88,1));
       const kick=Math.sin(Math.PI*strokeProgress)**2;
       for(let side=0;side<2;side++){
-        const motion=flightArmMotion(t,side,fall,flap,bodyLag),stroke=frogStroke(strokeProgress,side);
+        const motion=flightArmMotion(t,side,fall,flap,bodyLag),stroke=swimStroke(strokeProgress,side);
         const shoulder=new THREE.Quaternion().setFromEuler(new THREE.Euler(motion.x,motion.y,motion.z));
         const elbow=new THREE.Quaternion().setFromEuler(new THREE.Euler(motion.elbowX,0,motion.elbowZ));
         shoulder.slerp(stroke.shoulder,strokeWeight);elbow.slerp(stroke.elbow,strokeWeight);

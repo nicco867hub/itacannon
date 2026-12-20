@@ -8,6 +8,7 @@ const ITEM_TYPES=['burger','spring','poop','disco','lemon'];
 const MAX_FLAPS_PER_LAUNCH=8;
 const FLAP_COST=100/MAX_FLAPS_PER_LAUNCH;
 const FLAP_REGEN_SECONDS=4;
+const FLAP_STROKE_SECONDS=.34;
 export const REGENERATED_FLAP_BOOST=1.8;
 
 export class GameModel {
@@ -23,7 +24,7 @@ export class GameModel {
     this.groundContacts=0;
     this.maxShots=3;this.shotsUsed=0;this.rearmProgress=0;this.rearmDuration=0;this.rearmTo=null;this.rearmFromCannonX=this.cannonX-14;
     this.specialProgress=0;this.specialDuration=0;this.discoRemaining=0;this.lionRemaining=0;
-    this.energy=100; this.boostedFlaps=0; this.flapRegenProgress=0; this.flap=0;this.flapStrength=1;
+    this.energy=100; this.boostedFlaps=0; this.flapRegenProgress=0; this.flap=0;this.flapStroke=-1;this.flapStrokeQueued=false;
     this.distance=0; this.bounces=0; this.score=0; this.combo=0; this.maxCombo=0;
     this.creatorHits=0; this.creatorEvents=[]; this.newRecord=false;
     this.items=[];this.creators=CREATORS.map(profile=>({profile,x:0,y:1.19,z:0,hit:false}));this.creatorSpawnIndex=0;
@@ -41,14 +42,16 @@ export class GameModel {
     this.player.vx=Math.cos(a)*speed; this.player.vy=Math.sin(a)*speed;
     this.player.rotation=a; this.player.spin=0; this.launchAngle=a;
     this.groundContacts=0;
-    this.state='flight'; this.elapsed=0;this.flap=0;this.flapStrength=1; this.energy=100;this.boostedFlaps=0;this.flapRegenProgress=0;this.shotsUsed++;
+    this.state='flight'; this.elapsed=0;this.flap=0;this.flapStroke=-1;this.flapStrokeQueued=false; this.energy=100;this.boostedFlaps=0;this.flapRegenProgress=0;this.shotsUsed++;
     this.accumulator=0;
   }
   pulse() {
     if(this.energy<FLAP_COST)return false;
     const boost=this.boostedFlaps>0?REGENERATED_FLAP_BOOST:1;
     if(this.boostedFlaps>0)this.boostedFlaps--;
-    this.player.vy+=2.1*boost; this.player.vx+=2.55*boost; this.energy=Math.max(0,this.energy-FLAP_COST); this.flap=boost;this.flapStrength=boost;
+    this.player.vy+=2.1*boost; this.player.vx+=2.55*boost; this.energy=Math.max(0,this.energy-FLAP_COST); this.flap=boost;
+    if(this.flapStroke<0)this.flapStroke=0;
+    else this.flapStrokeQueued=true;
     return true;
   }
   flapRegenSeconds(){return FLAP_REGEN_SECONDS;}
@@ -104,6 +107,13 @@ export class GameModel {
       return;
     }
     if(this.state!=='flight')return;
+    if(this.flapStroke>=0){
+      this.flapStroke+=dt/FLAP_STROKE_SECONDS;
+      if(this.flapStroke>=1){
+        this.flapStroke=this.flapStrokeQueued?Math.min(1,this.flapStroke-1):-1;
+        this.flapStrokeQueued=false;
+      }
+    }
     if(this.energy<100){
       this.flapRegenProgress+=dt/this.flapRegenSeconds();
       while(this.flapRegenProgress>=1&&this.energy<100){
@@ -151,8 +161,9 @@ export class GameModel {
     for(const item of this.items){
       if(item.used)continue;
       const dx=p.x-item.x,dy=p.y-item.y;
-      const pickupRadius=item.type==='lion'?1.75:['burger','poop'].includes(item.type)?1.35:1.55;
-      if(Math.abs(p.z-item.z)<1.35&&Math.hypot(dx,dy)<pickupRadius&&p.y<2.5){
+      const pickupRadius=item.type==='lemon' ? .95 : item.type==='lion'?1.75:['burger','poop'].includes(item.type)?1.35:1.55;
+      const depthRadius=item.type==='lemon' ? .85 : 1.35;
+      if(Math.abs(p.z-item.z)<depthRadius&&Math.hypot(dx,dy)<pickupRadius&&p.y<2.5){
         item.used=true;item.hitAtTotal=this.totalTime;
         if(item.type!=='disco')this.stopDiscoEffect('collision');
         if(item.type!=='lion')this.stopLionMusic('collision');
