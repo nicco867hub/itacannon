@@ -91,6 +91,9 @@ try{
   const recorded=await send('Runtime.evaluate',{awaitPromise:true,returnByValue:true,userGesture:true,expression:
     `(async()=>{const ctx=new AudioContext();try{const data=await (await fetch('./assets/audio/il-leone-intro.mp3')).arrayBuffer();const clip=await ctx.decodeAudioData(data);return clip.duration>=30&&clip.duration<32;}finally{await ctx.close();}})()`});
   assert.equal(recorded.result.value,true,'Musica del leone decodificabile');
+  const crunch=await send('Runtime.evaluate',{awaitPromise:true,returnByValue:true,userGesture:true,expression:
+    `(async()=>{const ctx=new AudioContext();try{const data=await (await fetch('./assets/audio/burger-crunch-cc0.mp3')).arrayBuffer();const clip=await ctx.decodeAudioData(data),samples=clip.getChannelData(0),rate=clip.sampleRate,bins=[];for(let i=0;i<samples.length;i+=Math.floor(rate*.2)){let sum=0;for(let j=i;j<Math.min(samples.length,i+rate*.2);j++)sum+=samples[j]**2;bins.push(+Math.sqrt(sum/(rate*.2)).toFixed(3));}return bins;}finally{await ctx.close();}})()`});
+  assert.ok(crunch.result.value?.some(value=>value>.001),'Registrazione croccante decodificabile');
   await evaluate("document.querySelector('[data-panel=settings]').click()");
   assert.equal(await evaluate("document.querySelector('#volume-slider').value"),'100');
   await evaluate("document.querySelector('#settings-screen [data-close]').click()");

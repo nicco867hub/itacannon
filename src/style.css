@@ -126,6 +126,7 @@ html,body{overscroll-behavior:none}
 /* Distance, run metrics and energy occupy separate areas. */
 .hud-metrics{position:absolute;top:max(78px,14%);left:5.2%;right:5.2%;display:grid;grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr);align-items:start}
 .hud .hud-distance,.hud .hud-stats,.hud .hud-right{position:static}
+.hud .hud-distance{transform:translateY(-8px)}
 .hud .hud-distance strong{font:600 clamp(32px,4.2vw,56px)/1 'Space Grotesk',system-ui,sans-serif;letter-spacing:-.055em}
 .hud .hud-distance strong span{font:500 13px 'DM Mono',monospace;letter-spacing:normal;margin-left:4px}
 .hud .hud-stats{display:flex;align-items:flex-start;gap:clamp(16px,2.4vw,36px);padding-top:2px}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GameModel, LEMON_SCENE_SECONDS, POOP_SCENE_SECONDS, CREATOR_EXIT_SECONDS, CREATOR_EXIT_HEIGHT, creatorExitLift, smoothTransition } from '../src/game.js';
+import { GameModel, LEMON_SCENE_SECONDS, POOP_SCENE_SECONDS, CREATOR_EXIT_SECONDS, CREATOR_EXIT_HEIGHT, creatorExitLift, smoothTransition, LION_SPAWN_CHANCE } from '../src/game.js';
 
 function pickupStep(type,position,velocity=0){
   const game=new GameModel();
@@ -42,6 +42,16 @@ test('The first landing after a lion has a stronger impact-based bounce',()=>{
   const land=()=>{Object.assign(game.player,{x:20,y:.761,vx:50,vy:-40});game.integrate(1/120);return {vy:game.player.vy,vx:game.player.vx};};
   const lion=land(),normal=land();
   assert.ok(lion.vy>normal.vy*2);assert.ok(lion.vx>normal.vx);assert.equal(game.lionBouncePending,false);
+});
+
+test('Lion is rare and never appears consecutively',()=>{
+  const game=new GameModel(),random=Math.random;
+  try{
+    assert.ok(LION_SPAWN_CHANCE<.01);
+    Math.random=()=>LION_SPAWN_CHANCE/2;assert.equal(game.pickItemType(),'lion');
+    assert.notEqual(game.pickItemType('lion'),'lion');
+    Math.random=()=>LION_SPAWN_CHANCE*2;assert.notEqual(game.pickItemType(),'lion');
+  }finally{Math.random=random;}
 });
 
 test('Lemon scene ends and signals audio stop after three seconds',()=>{

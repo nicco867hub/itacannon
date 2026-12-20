@@ -135,7 +135,7 @@ test('Background fallback remains available without a running audio context',()=
   audio.toggleBackground();assert.equal(element.paused,true);
 });
 
-test('Burger bites use a reusable generic crunch and respect the effects switch',()=>{
+test('Burger bites have a synthetic fallback and respect the effects switch',()=>{
   const audio=new AudioManager(),played=[];
   const node=()=>({gain:{setValueAtTime(){},linearRampToValueAtTime(){}},frequency:{value:0},Q:{value:0},connect(){},disconnect(){}});
   audio.ctx={state:'running',currentTime:3,sampleRate:8000,createBuffer(_channels,length){
@@ -145,6 +145,16 @@ test('Burger bites use a reusable generic crunch and respect the effects switch'
   audio.master={};for(let i=0;i<3;i++)audio.burgerCrunch(i);
   assert.equal(played.length,3);assert.ok(played.every(buffer=>buffer===audio.crunchBuffer));
   audio.enabled=false;audio.burgerCrunch(0);assert.equal(played.length,3);
+});
+
+test('Burger bites prefer the recorded crunch sample',()=>{
+  const audio=new AudioManager(),starts=[],buffer={};
+  const node=()=>({gain:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(){},disconnect(){}});
+  audio.ctx={state:'running',currentTime:3,createGain:node,createBufferSource(){return {
+    ...node(),playbackRate:{value:1},start:(...args)=>starts.push(args)
+  };}};
+  audio.master={};audio.crunchSample={buffer,gain:2};
+  audio.burgerCrunch(1);assert.deepEqual(starts,[[3,.86,.43]]);
 });
 
 test('Lion playback does not wait for a suspended audio context to resume',async()=>{

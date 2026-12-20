@@ -18,6 +18,7 @@ const PHYSICS_STEP=1/120;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const randomBetween=(min,max)=>min+Math.random()*(max-min);
 const ITEM_TYPES=['burger','spring','poop','disco','lemon'];
+export const LION_SPAWN_CHANCE=.008;
 const MAX_FLAPS_PER_LAUNCH=8;
 const FLAP_COST=100/MAX_FLAPS_PER_LAUNCH;
 const FLAP_REGEN_SECONDS=4;
@@ -254,7 +255,7 @@ export class GameModel {
     }
   }
   pickItemType(previous=null){
-    if(previous!=='lion'&&Math.random()<.035)return 'lion';
+    if(previous!=='lion'&&Math.random()<LION_SPAWN_CHANCE)return 'lion';
     const choices=ITEM_TYPES.filter(type=>type!==previous);
     const weights=choices.map(type=>type==='disco' ? .18 : type==='lemon' ? .5 : 1);
     let roll=Math.random()*weights.reduce((sum,w)=>sum+w,0);

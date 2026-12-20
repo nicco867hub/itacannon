@@ -17,7 +17,9 @@ export class AudioManager {
     };
     this.fartBuffer=null;
     this.crunchBuffer=null;
-    this.lionBytes=null;
+    this.crunchSample=null;
+    this.primedBytes=new Map();
+    this.jazzPrimed=false;
     this.hitEffects={
       blur:{file:'blur-hit-v2.mp3'},
       pesh:{file:'pesh-hit.mp3?v=2'},
@@ -45,16 +47,35 @@ export class AudioManager {
     this.contextRecovery=null;
     this.suspendedChecks=0;
   }
-  primeLion(){
-    if(this.lionBytes)return this.lionBytes;
-    const url=(import.meta.env?.BASE_URL??'./')+'assets/audio/'+this.tracks.lion.file;
-    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000);
-    this.lionBytes=fetch(url,{priority:'high',signal:controller.signal})
+  primeBytes(name,file=this.tracks[name]?.file){
+    if(this.primedBytes.has(name))return this.primedBytes.get(name);
+    const url=(import.meta.env?.BASE_URL??'./')+'assets/audio/'+file;
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),45000);
+    const bytes=fetch(url,{priority:'high',signal:controller.signal})
       .then(response=>response.ok?response.arrayBuffer():null).catch(()=>null).finally(()=>clearTimeout(timeout));
-    return this.lionBytes;
+    this.primedBytes.set(name,bytes);return bytes;
+  }
+  primeLion(){return this.primeBytes('lion');}
+  primeCrunch(){return this.primeBytes('crunch','burger-crunch-cc0.mp3');}
+  prepareJazzElement(){
+    const track=this.tracks.jazz;
+    if(track.element)return track.element;
+    const url=(import.meta.env?.BASE_URL??'./')+'assets/audio/'+track.file;
+    const element=track.element=new Audio(url);
+    element.preload='auto';element.loop=true;element.volume=this.volume*track.level;
+    element.addEventListener('pause',()=>{setTimeout(()=>this.ensureJazz(),150);});
+    element.addEventListener('ended',()=>this.ensureJazz());
+    return element;
+  }
+  primeJazz(){
+    this.jazzPrimed=true;
+    this.prepareJazzElement();
+    const bytes=this.primeBytes('jazz');
+    this.ensureJazz();
+    return bytes;
   }
   async init(onProgress=()=>{}){
-    const total=Object.keys(this.tracks).length+Object.keys(this.hitEffects).length;
+    const total=Object.keys(this.tracks).length+Object.keys(this.hitEffects).length+1;
     onProgress(this.initializing?this.loadedTracks??0:0,total);
     if(!this.initializing){
       const Ctx=window.AudioContext||window.webkitAudioContext;
@@ -75,16 +96,19 @@ export class AudioManager {
       this.loadedTracks=0;
       const musicLoads=Object.values(this.tracks).map(async track=>{
         const url=base+'assets/audio/'+track.file;
-        track.token=0;track.element=new Audio(url);
+        const existing=!!track.element;
+        track.token=0;
+        if(track===this.tracks.jazz)this.prepareJazzElement();
+        else track.element??=new Audio(url);
         track.element.preload='auto';track.element.volume=this.volume*track.level;
-        track.element.muted=track!==this.tracks.jazz&&!this.enabled;track.element.load();
+        track.element.muted=track!==this.tracks.jazz&&!this.enabled;
+        if(!existing)track.element.load();
         if(track===this.tracks.jazz){
           track.element.loop=true;
-          track.element.addEventListener('pause',()=>{setTimeout(()=>this.ensureJazz(),150);});
-          track.element.addEventListener('ended',()=>this.ensureJazz());
         }
-        if(track===this.tracks.lion&&this.ctx){
-          const bytes=await this.primeLion();
+        const primedName=track===this.tracks.lion?'lion':track===this.tracks.jazz?'jazz':null;
+        if(primedName&&this.ctx){
+          const bytes=await this.primeBytes(primedName);
           if(bytes){try{track.buffer=await this.ctx.decodeAudioData(bytes.slice(0));}catch{}}
           if(!track.buffer)await this.loadTrackBuffer(track,url);
         }else await this.loadTrackBuffer(track,url);
@@ -97,7 +121,8 @@ export class AudioManager {
         await this.loadTrackBuffer(effect,url);
         onProgress(++this.loadedTracks,total);
       });
-      this.initializing=Promise.allSettled([...musicLoads,...hitLoads]);
+      const crunchLoad=this.loadCrunchSample().catch(()=>{}).then(()=>onProgress(++this.loadedTracks,total));
+      this.initializing=Promise.allSettled([...musicLoads,...hitLoads,crunchLoad]);
     }
     if(this.ctx?.state==='suspended'){try{void this.ctx.resume().catch(()=>{});}catch{}}
     this.ensureJazz();
@@ -113,6 +138,19 @@ export class AudioManager {
       if(response.ok)track.buffer=await this.ctx.decodeAudioData(await response.arrayBuffer());
     }catch{track.buffer=null;}
     finally{clearTimeout(timeout);}
+  }
+  async loadCrunchSample(){
+    if(!this.ctx)return;
+    const bytes=await this.primeCrunch();
+    if(!bytes)return;
+    const buffer=await this.ctx.decodeAudioData(bytes.slice(0));
+    const data=buffer.getChannelData(0),rate=buffer.sampleRate;
+    let peak=0,sum=0,count=0;
+    for(let i=Math.floor(.77*rate);i<Math.min(data.length,Math.floor(1.4*rate));i++){
+      peak=Math.max(peak,Math.abs(data[i]));sum+=data[i]*data[i];count++;
+    }
+    const rms=Math.sqrt(sum/Math.max(1,count));
+    if(peak>0&&rms>0)this.crunchSample={buffer,gain:Math.min(8,.32/peak,.055/rms)};
   }
   setVolume(value){
     this.volume=boundedNumber(value,1,0,1);
@@ -339,6 +377,15 @@ export class AudioManager {
   }
   burgerCrunch(index=0){
     if(!this.enabled||this.ctx?.state!=='running'||!this.master)return;
+    if(this.crunchSample){
+      const source=this.ctx.createBufferSource(),amp=this.ctx.createGain(),t=this.ctx.currentTime;
+      const rate=[1,.97,1.03][index%3],offset=[.77,.86,.96][index%3],duration=.43,level=this.crunchSample.gain*.8;
+      source.buffer=this.crunchSample.buffer;source.playbackRate.value=rate;
+      amp.gain.setValueAtTime(0,t);amp.gain.linearRampToValueAtTime(level,t+.012);
+      amp.gain.setValueAtTime(level,t+duration/rate-.045);amp.gain.linearRampToValueAtTime(0,t+duration/rate);
+      source.connect(amp);amp.connect(this.master);
+      source.onended=()=>{source.disconnect();amp.disconnect();};source.start(t,offset,duration);return;
+    }
     if(!this.crunchBuffer){
       const rate=this.ctx.sampleRate,duration=.34,length=Math.floor(rate*duration);
       this.crunchBuffer=this.ctx.createBuffer(1,length,rate);
@@ -388,7 +435,7 @@ export class AudioManager {
       try{track.source.stop();}catch{}
       track.source=null;track.gain=null;track.offset=0;
     }
-    if(!this.backgroundEnabled||!this.initializing||(this.activeSpecial&&this.enabled)||!element||track.source)return;
+    if(!this.backgroundEnabled||(!this.initializing&&!this.jazzPrimed)||(this.activeSpecial&&this.enabled)||!element||track.source)return;
     // A looping buffer avoids network stalls and media-element pauses during play.
     if(this.ctx?.state==='running'&&this.musicMaster&&track.buffer){
       let source,gain;
