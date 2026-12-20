@@ -328,10 +328,10 @@ function makeGroundItem(type){
     for(const [x,z] of [[-.22,.2],[.16,.27],[.31,-.1],[-.27,-.15]])root.add(mesh(new THREE.SphereGeometry(.035,7,6),mat('#fff0cc',.55),x,1.02,z));
   }else if(type==='spring'){
     const steel=mat('#c5d5e5',.26,.72),gold=mat('#ffca58',.32,.42,{emissive:'#c9851c',emissiveIntensity:.18});
-    root.add(softMesh(1.05,.17,.9,steel,0,.18,0,.08));root.add(softMesh(.92,.13,.8,gold,0,1.36,0,.06));
-    const points=[];for(let i=0;i<=84;i++){const t=i/84,a=t*Math.PI*10;points.push(v(Math.cos(a)*.37,.32+t*.93,Math.sin(a)*.37));}
+    root.add(softMesh(1.05,.17,.9,steel,0,.18,0,.08));root.add(softMesh(.92,.13,.8,gold,0,1.12,0,.06));
+    const points=[];for(let i=0;i<=84;i++){const t=i/84,a=t*Math.PI*10;points.push(v(Math.cos(a)*.37,.32+t*.69,Math.sin(a)*.37));}
     root.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),100,.07,9,false),steel));
-    for(const z of [-.42,.42])root.add(mesh(new THREE.SphereGeometry(.09,10,8),gold,0,1.33,z));
+    for(const z of [-.42,.42])root.add(mesh(new THREE.SphereGeometry(.09,10,8),gold,0,1.09,z));
   }else if(type==='disco'){
     const body=mat('#252a3d',.38,.38),top=mat('#596378',.3,.35),vinyl=mat('#111620',.24,.42),silver=mat('#c1cad5',.27,.55);
     root.add(softMesh(1.85,.51,.95,body,0,.405,0,.07));root.add(softMesh(1.72,.1,.9,top,0,.67,0,.055));
