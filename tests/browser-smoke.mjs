@@ -77,6 +77,9 @@ try{
     }`});
   await send('Page.navigate',{url:origin+'/itacannon/'});
   await until(()=>evaluate("document.querySelector('#achievement-list')?.children.length > 0"),'menu inizializzato');
+  await evaluate("document.querySelector('[data-panel=settings]').click()");
+  assert.equal(await evaluate("document.querySelector('#volume-slider').value"),'100');
+  await evaluate("document.querySelector('#settings-screen [data-close]').click()");
   await evaluate("document.querySelector('[data-panel=achievements]').click()");
   assert.equal(await evaluate("document.querySelector('#achievements-screen').classList.contains('visible')"),true);
   await evaluate("document.querySelector('#achievements-screen [data-close]').click()");

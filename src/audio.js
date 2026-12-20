@@ -9,7 +9,7 @@ export class AudioManager {
     this.initializing=null;
     this.enabled=true;
     this.backgroundEnabled=safeStorage.getItem('itacannon-background-music')!=='off';
-    this.volume=boundedNumber(safeStorage.getItem('itacannon-volume'),65,0,100)/100;
+    this.volume=boundedNumber(safeStorage.getItem('itacannon-volume'),100,0,100)/100;
     this.tracks={
       lion:{file:'il-leone.mp3',level:.33},
       disco:{file:'boom-baby.mp3',level:.42},
@@ -158,7 +158,7 @@ export class AudioManager {
     });
   }
   setVolume(value){
-    this.volume=boundedNumber(value,.65,0,1);
+    this.volume=boundedNumber(value,1,0,1);
     safeStorage.setItem('itacannon-volume',String(Math.round(this.volume*100)));
     if(this.master)this.master.gain.setTargetAtTime(this.enabled?this.volume:0,this.ctx.currentTime,.04);
     for(const track of Object.values(this.tracks))if(track.element&&!track.fadeTimer)track.element.volume=this.volume*track.level;

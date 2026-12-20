@@ -13,11 +13,21 @@ test('Storage unavailable or full does not prevent play',()=>{
     assert.equal(safeStorage.getItem('test'),null);
     assert.doesNotThrow(()=>safeStorage.setItem('test','value'));
     const game=new GameModel(),audio=new AudioManager(),achievements=new AchievementManager();
-    assert.equal(game.best,0);assert.equal(audio.volume,.65);
+    assert.equal(game.best,0);assert.equal(audio.volume,1);
     assert.equal(achievements.startRun().length,1);
     game.launch();assert.equal(game.pulse(),true);
     audio.setVolume(.5);audio.toggleBackground();
   }finally{
+    if(descriptor)Object.defineProperty(globalThis,'localStorage',descriptor);
+    else delete globalThis.localStorage;
+  }
+});
+
+test('Volume defaults to 100% and respects saved preferences',()=>{
+  const descriptor=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:key=>key==='itacannon-volume'?'35':null}});
+  try{assert.equal(new AudioManager().volume,.35);}
+  finally{
     if(descriptor)Object.defineProperty(globalThis,'localStorage',descriptor);
     else delete globalThis.localStorage;
   }
