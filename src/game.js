@@ -5,7 +5,7 @@ export const CANNON_MUZZLE_OFFSET=1.94;
 export const BURGER_BITE_PHASES=[.28,.53,.78];
 export const LEMON_SCENE_SECONDS=3;
 export const POOP_SCENE_SECONDS=1.95;
-export const RECOVERY_SECONDS=.5;
+export const CREATOR_FADE_SECONDS=.45;
 const PHYSICS_STEP=1/120;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const randomBetween=(min,max)=>min+Math.random()*(max-min);
@@ -29,7 +29,7 @@ export class GameModel {
     this.groundContacts=0;
     this.maxShots=3;this.shotsUsed=0;this.rearmProgress=0;this.rearmDuration=0;this.rearmTo=null;this.rearmFromCannonX=this.cannonX-14;
     this.specialProgress=0;this.specialDuration=0;this.discoRemaining=0;this.lionRemaining=0;
-    this.recoveryType=null;this.recoveryProgress=0;this.rearmFromSpecial=false;this.finishedAfterSpecial=false;
+    this.departingCreators=[];this.departureStartedAt=-Infinity;this.departureType=null;this.departureX=0;this.departureFinal=false;
     this.energy=100; this.boostedFlaps=0; this.flapRegenProgress=0; this.flap=0;this.flapStroke=-1;this.flapStrokeQueued=false;
     this.distance=0;this.previousDistance=0; this.bounces=0; this.score=0; this.combo=0; this.maxCombo=0;
     this.creatorHits=0; this.creatorEvents=[]; this.newRecord=false;
@@ -71,7 +71,7 @@ export class GameModel {
   }
   pause(){
     if(this.state==='paused'){this.state=this.stateBeforePause;this.stateBeforePause=null;return true;}
-    if(['aim','flight','rearming','recovering','eating','poop','lemonScene'].includes(this.state)){
+    if(['aim','flight','rearming','eating','poop','lemonScene'].includes(this.state)){
       this.stateBeforePause=this.state;this.state='paused';return true;
     }
     return false;
@@ -107,11 +107,6 @@ export class GameModel {
       }
       return;
     }
-    if(this.state==='recovering'){
-      this.recoveryProgress=Math.min(1,this.recoveryProgress+dt/RECOVERY_SECONDS);
-      if(this.recoveryProgress>=1)this.beginRearm(true);
-      return;
-    }
     if(this.state==='eating'||this.state==='poop'||this.state==='lemonScene'){
       const previousProgress=this.specialProgress;
       this.specialProgress=Math.min(1,this.specialProgress+dt/this.specialDuration);
@@ -124,7 +119,9 @@ export class GameModel {
       if(this.specialProgress>=1){
         if(this.state==='eating')this.creatorEvents.push({type:'burgerEaten'});
         if(this.state==='lemonScene')this.creatorEvents.push({type:'lemonEnd'});
-        this.recoveryType=this.state;this.recoveryProgress=0;this.state='recovering';
+        this.departureType=this.state;this.departureX=this.player.x;this.departureStartedAt=this.totalTime;this.departureFinal=this.shotsUsed>=this.maxShots;
+        this.departingCreators=this.creators.map(c=>Math.abs(c.x-this.departureX)<48?{...c}:null);
+        this.beginRearm();
       }
       return;
     }
@@ -299,10 +296,10 @@ export class GameModel {
     if(this.lionRemaining<=0)return;
     this.lionRemaining=0;this.creatorEvents.push({type:'lionEnd',reason});
   }
-  beginRearm(fromSpecial=false){
+  beginRearm(){
     this.stopDiscoEffect('stopped');
     this.stopLionMusic('stopped');
-    if(this.shotsUsed>=this.maxShots){this.finishedAfterSpecial=fromSpecial;this.finish();return;}
+    if(this.shotsUsed>=this.maxShots){this.finish();return;}
     const a=this.angle*Math.PI/180;
     this.cannonX=this.player.x-.03-Math.cos(a)*CANNON_MUZZLE_OFFSET;
     const target={x:this.cannonX+.03+Math.cos(a)*CANNON_MUZZLE_OFFSET,y:.14+1.25+Math.sin(a)*CANNON_MUZZLE_OFFSET};
@@ -310,8 +307,6 @@ export class GameModel {
     this.rearmTo=target;
     this.rearmFromCannonX=this.cannonX-14;
     this.rearmProgress=0;this.rearmDuration=clamp(1.35+distance/70,1.55,2.45);
-    this.rearmFromSpecial=fromSpecial;
-    if(fromSpecial)this.rearmDuration=Math.max(2.1,this.rearmDuration);
     this.player.x=target.x;this.player.y=target.y;this.player.rotation=a;
     this.positionCreators(this.cannonX+18);this.combo=0;
     this.positionItems(this.cannonX+13);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GameModel, LEMON_SCENE_SECONDS, POOP_SCENE_SECONDS, RECOVERY_SECONDS } from '../src/game.js';
+import { GameModel, LEMON_SCENE_SECONDS, POOP_SCENE_SECONDS } from '../src/game.js';
 
 function pickupStep(type,position,velocity=0){
   const game=new GameModel();
@@ -75,18 +75,15 @@ test('Poop scene uses the shorter duration',()=>{
   assert.ok(POOP_SCENE_SECONDS<2.55);
 });
 
-test('Stopping items recover before the cannon returns or the final result appears',()=>{
-  for(const [type,scene] of [['burger','eating'],['poop','poop'],['lemon','lemonScene']]){
-    for(const shots of [1,3]){
-      const game=new GameModel();game.state='flight';game.creators=[];game.shotsUsed=shots;
-      game.items=[{type,x:0,y:.82,z:.65,used:false}];
-      Object.assign(game.player,{x:0,y:.76,z:0,vx:0,vy:0});game.integrate(1/120);
-      assert.equal(game.state,scene);game.update(game.specialDuration+.01);
-      assert.equal(game.state,'recovering');assert.equal(game.recoveryType,scene);
-      game.update(RECOVERY_SECONDS/2);assert.equal(game.recoveryProgress,.5);
-      game.update(RECOVERY_SECONDS/2+.01);
-      assert.equal(game.state,shots===3?'over':'rearming');
-      assert.equal(shots===3?game.finishedAfterSpecial:game.rearmFromSpecial,true);
-    }
+test('Stopping items immediately start the previous rearm and retain nearby creators for fading',()=>{
+  for(const shots of [1,3]){
+    const game=new GameModel();game.state='lemonScene';game.specialDuration=3;game.specialProgress=0;
+    game.shotsUsed=shots;game.player.x=0;
+    game.creators.forEach((creator,i)=>{creator.x=i===0?2:1000+i;});
+    game.update(3);
+    assert.equal(game.state,shots===3?'over':'rearming');
+    assert.equal(game.departingCreators[0].x,2);assert.equal(game.departingCreators[1],null);
+    assert.equal(game.departureType,'lemonScene');assert.equal(game.departureFinal,shots===3);
+    assert.equal(game.creatorEvents.filter(event=>event.type==='lemonEnd').length,1);
   }
 });
