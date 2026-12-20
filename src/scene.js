@@ -44,12 +44,12 @@ const armDown=new THREE.Vector3(0,-1,0);
 export function swimStroke(progress,side){
   const sign=side===0?-1:1;
   const poses=[
-    [0,v(sign*.38,-.88,.18),-.18],
-    [.24,v(sign*.42,.89,.20),-.12],
-    [.45,v(sign*.72,.36,.59),-.20],
-    [.70,v(sign*.36,-.90,.25),-.10],
-    [.86,v(sign*.38,-.50,.77),-.95],
-    [1,v(sign*.38,-.88,.18),-.18]
+    [0,v(sign*.28,-.96,.14),-.10],
+    [.20,v(sign*.34,.97,.12),-.03],
+    [.46,v(sign*.50,.02,.87),-.08],
+    [.73,v(sign*.28,-.96,.14),-.04],
+    [.88,v(sign*.32,-.42,.84),-1.10],
+    [1,v(sign*.28,-.96,.14),-.10]
   ];
   const phase=THREE.MathUtils.clamp(progress,0,1);
   let index=0;
@@ -341,9 +341,6 @@ function makeGroundItem(type){
       root.add(mesh(new THREE.CylinderGeometry(.055,.055,.065,14),silver,x,.79,.04));
       for(let led=0;led<4;led++)root.add(mesh(new THREE.SphereGeometry(.045,8,7),mat(['#ff5679','#ffd45c','#70f59a','#56d9ff'][(led+(x>0?1:0))%4],.25,.04,{emissive:['#ff5679','#ffd45c','#70f59a','#56d9ff'][(led+(x>0?1:0))%4],emissiveIntensity:.55}),x-.2+led*.13,.76,.49));
     }
-    root.add(softMesh(.24,.34,.13,silver,0,.84,-.37,.035));root.add(softMesh(.12,.22,.11,body,-.08,.88,-.25,.025));
-    root.add(mesh(new THREE.CylinderGeometry(.065,.085,.29,14),silver,0,.85,-.28));
-    const glow=mesh(new THREE.SphereGeometry(.12,16,12),mat('#f750d0',.18,.05,{emissive:'#f750d0',emissiveIntensity:1.6}),0,1.04,-.28);root.add(glow);
     root.add(softMesh(1.55,.14,.08,silver,0,.49,.5,.035));
     for(let i=0;i<7;i++){
       const color=['#ff5679','#ffd45c','#70f59a','#56d9ff'][i%4];
@@ -879,14 +876,14 @@ export class WorldView {
       pose.armPivots[0].position.z=.06;pose.armPivots[1].position.z=.06;
       pose.armPivots[0].scale.y=1;pose.armPivots[1].scale.y=1;
       const strokeProgress=game.flapStroke>=0?game.flapStroke:1;
-      const strokeWeight=THREE.MathUtils.smoothstep(strokeProgress,0,.12)*(1-THREE.MathUtils.smoothstep(strokeProgress,.88,1));
+      const strokeWeight=THREE.MathUtils.smoothstep(strokeProgress,0,.08)*(1-THREE.MathUtils.smoothstep(strokeProgress,.93,1));
       const kick=Math.sin(Math.PI*strokeProgress)**2;
       for(let side=0;side<2;side++){
         const motion=flightArmMotion(t,side,fall,flap,bodyLag),stroke=swimStroke(strokeProgress,side);
         const shoulder=new THREE.Quaternion().setFromEuler(new THREE.Euler(motion.x,motion.y,motion.z));
         const elbow=new THREE.Quaternion().setFromEuler(new THREE.Euler(motion.elbowX,0,motion.elbowZ));
         shoulder.slerp(stroke.shoulder,strokeWeight);elbow.slerp(stroke.elbow,strokeWeight);
-        const smooth=1-Math.exp(-Math.max(0,dt)*32);
+        const smooth=1-Math.exp(-Math.max(0,dt)*55);
         if(this.flightArmsActive)this.flightArmQuaternions[side].slerp(shoulder,smooth);
         else this.flightArmQuaternions[side].copy(shoulder);
         pose.armPivots[side].quaternion.copy(this.flightArmQuaternions[side]);
