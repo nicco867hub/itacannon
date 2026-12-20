@@ -434,7 +434,7 @@ function makeCreator(profile,index){
     const {hip:leg}=makePilotLeg(side,sole);leg.position.set(side*.18,-.26,.01);root.add(leg);legs.push(leg);
   }
   const nameTag=labelSprite(profile.name,'#ffffff');nameTag.position.set(0,2.25,.4);root.add(nameTag);
-  root.userData={profile,index,accent:profile.color,hit:false,baseScale:1,armPivots,legs,face};
+  root.userData={profile,index,accent:profile.color,hit:false,baseScale:1,armPivots,legs,face,nameTag};
   return root;
 }
 
@@ -549,16 +549,21 @@ export class WorldView {
       const data=game.creators[i],view=this.creatorViews[i];
       const gx=mode==="gallery"?130+i*2.65:data.x;
       const fallen=data.hit&&mode!=="gallery",hitAge=data.hitAtTotal==null?0:Math.max(0,game.totalTime-data.hitAtTotal);
-      const fall=fallen?THREE.MathUtils.smoothstep(hitAge,0,.24):0,direction=data.fallDirection||((i%2)?1:-1);
+      const fall=fallen?THREE.MathUtils.smoothstep(hitAge,0,.24):0;
       const settle=fallen&&hitAge<.36?Math.sin(hitAge*28)*.055*(1-fall):0;
-      const gy=mode==="gallery"?1.19:fallen?Math.max(.69,data.y-.43*fall):data.y;
-      view.position.set(gx,gy,mode==="gallery"?-.5:0);
-      view.rotation.z=fallen?direction*(fall*1.42+settle):0;
-      view.userData.armPivots[0].rotation.z=-.42+(fallen?direction*fall*.76:0);
-      view.userData.armPivots[1].rotation.z=.42-(fallen?direction*fall*.76:0);
-      view.userData.legs[0].rotation.z=fallen?direction*fall*.32:0;
-      view.userData.legs[1].rotation.z=fallen?direction*fall*.20:0;
-      view.userData.face.rotation.z=fallen?-.12*fall:0;
+      const gy=mode==="gallery"?1.19:fallen?data.y-.71*fall:data.y;
+      view.position.set(gx+.24*fall,gy,mode==="gallery"?-.5:0);
+      // Turn toward the direction of travel and pitch face-first toward the ground.
+      view.rotation.set(fall*1.48+settle,fall*Math.PI/2,0,'YXZ');
+      for(let side=0;side<2;side++){
+        const sign=side===0?-1:1,arm=view.userData.armPivots[side],leg=view.userData.legs[side];
+        arm.rotation.set(-fall*.68,0,sign*(.42-.17*fall));
+        leg.rotation.set(fall*(side===0 ? .12 : .25),0,sign*fall*.06);
+      }
+      view.userData.face.rotation.x=-.16*fall;
+      view.userData.face.rotation.z=0;
+      const labelRest=v(0,2.25,.4),labelFallen=v(0,1.35,.2).applyQuaternion(view.quaternion.clone().invert());
+      view.userData.nameTag.position.copy(labelRest).lerp(labelFallen,fall);
       view.scale.setScalar(view.userData.baseScale);
       view.userData.hit=data.hit;
     }

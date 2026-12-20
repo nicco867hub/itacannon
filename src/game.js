@@ -127,7 +127,7 @@ export class GameModel {
       if(c.hit)continue;
       const dx=p.x-c.x,dy=p.y-c.y,dist=Math.hypot(dx,dy);
       if(dist<1.8&&Math.abs(p.z-c.z)<1.35){
-        c.hit=true;c.hitAt=this.elapsed;c.hitAtTotal=this.totalTime;c.fallDirection=Math.random()<.5?-1:1;c.respawnAt=this.totalTime+.72;this.bounces++;this.combo++;this.maxCombo=Math.max(this.maxCombo,this.combo);this.creatorHits++;
+        c.hit=true;c.hitAt=this.elapsed;c.hitAtTotal=this.totalTime;c.respawnAt=this.totalTime+.72;this.bounces++;this.combo++;this.maxCombo=Math.max(this.maxCombo,this.combo);this.creatorHits++;
         this.groundContacts=0;
         const nlen=Math.max(.001,dist),nx=dx/nlen,ny=dy/nlen;
         const dot=p.vx*nx+p.vy*ny, restitution=c.profile.bounce;
