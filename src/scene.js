@@ -536,7 +536,7 @@ export class WorldView {
   }
   setupLandscape(){
     this.terrainRidges=makeDistantTerrain();this.world.add(this.terrainRidges);
-    this.volcanoBackdrop=makeVolcano();this.world.add(this.volcanoBackdrop);
+    this.volcanoes=Array(5).fill(null);this.syncVolcanoes(8);
     const ground=mesh(new THREE.PlaneGeometry(2600,900),mat('#94794e',.98),0,-.12,-400);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;this.world.add(ground);this.ground=ground;
     const strip=softMesh(2600,.24,7,mat('#c5a36b',.92),0,.05,0,.08);this.world.add(strip);this.runway=strip;
     this.environmentPieces=[];this.backdropCenter=null;
@@ -552,7 +552,31 @@ export class WorldView {
   resetEnvironment(newRun=false){
     if(newRun)this.shrubSeed=(Math.random()*0x7fffffff)|0;
     this.camera.position.x=8;this.camera.position.y=6.2;this.camera.lookAt(8,6.2,0);
-    this.backdropCenter=null;this.syncBackdrop(8);
+    this.backdropCenter=null;this.syncBackdrop(8);this.syncVolcanoes(8);
+  }
+  syncVolcanoes(cameraX){
+    const spacing=180,progress=(cameraX-8)*.55,center=Math.round(progress/spacing);
+    const noise=index=>{
+      let n=Math.imul(index^this.shrubSeed,0x45d9f3b);
+      n=Math.imul(n^(n>>>16),0x45d9f3b);
+      return ((n^(n>>>16))>>>0)/4294967296;
+    };
+    for(let i=center-2;i<=center+2;i++){
+      const slot=((i%5)+5)%5;
+      let volcano=this.volcanoes[slot];
+      if(!volcano||volcano.userData.index!==i||volcano.userData.seed!==this.shrubSeed){
+        if(volcano){
+          this.world.remove(volcano);
+          volcano.geometry.dispose();volcano.material.dispose();
+        }
+        volcano=makeVolcano(i,this.shrubSeed);
+        volcano.userData.index=i;volcano.userData.seed=this.shrubSeed;
+        this.volcanoes[slot]=volcano;this.world.add(volcano);
+      }
+      // A stable position for each peak keeps the horizon continuous as slots recycle.
+      volcano.position.x=cameraX-8+i*spacing-progress+(i===0?0:(noise(i)-.5)*22);
+      volcano.position.z=-135+(i===0?0:(noise(i+7919)-.5)*8);
+    }
   }
   syncBackdrop(cameraX){
     const spacing=58,center=Math.floor((cameraX-12)/spacing),count=this.environmentPieces.length;
@@ -736,8 +760,7 @@ export class WorldView {
     const groundCenter=Math.round(cam.position.x/1200)*1200;
     this.ground.position.x=groundCenter;this.runway.position.x=groundCenter;
     this.terrainRidges.position.x=groundCenter;
-    const volcanoOffset=THREE.MathUtils.euclideanModulo(-8-(cam.position.x-8)*.1+800,1600)-800;
-    this.volcanoBackdrop.position.x=cam.position.x+volcanoOffset;
+    this.syncVolcanoes(cam.position.x);
     const dashStart=Math.floor((cam.position.x-640)/10)*10;
     for(let i=0;i<this.floorLines.length;i++)this.floorLines[i].position.x=dashStart+i*10;
     this.syncBackdrop(cam.position.x);
