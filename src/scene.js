@@ -243,7 +243,11 @@ function addHair(head,style,color,highlightColor){
   }else if(style==='wavy'){
     dome();for(let i=0;i<7;i++){const a=i*Math.PI*2/7;add(new THREE.SphereGeometry(.15,9,7),Math.cos(a)*.31,.27+Math.sin(a)*.08,Math.sin(a)*.22);}
   }else if(style==='messy'){
-    dome();for(const [x,y,z,rz] of [[-.25,.35,.21,-.3],[-.08,.43,.25,.18],[.12,.4,.24,.42],[.28,.31,.16,.65]]){const lock=mesh(new THREE.ConeGeometry(.14,.42,7),hairMat,x,y,z);lock.rotation.z=rz;head.add(lock);}
+    dome();
+    for(const [x,y,z,rz] of [[-.23,.48,-.06,-.22],[-.07,.56,-.09,.12],[.10,.54,-.08,.24],[.24,.47,-.10,.34]]){
+      const lock=mesh(new THREE.SphereGeometry(.24,16,10),hairMat,x,y,z);
+      lock.scale.set(.78,.32,1.25);lock.rotation.z=rz;head.add(lock);
+    }
   }else if(style==='spiky'){
     for(let i=0;i<6;i++){const a=.2+i*.45;const spike=mesh(new THREE.ConeGeometry(.14,.43,6),hairMat,Math.cos(a)*.27,.36,Math.sin(a)*.19);spike.rotation.z=-Math.cos(a)*.42;head.add(spike);}dome();
   }else dome();
