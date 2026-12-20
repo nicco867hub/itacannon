@@ -11,6 +11,22 @@ let screen='home',lastState=game.state,toastTimer=0,spaceLock=false,launching=fa
 const screens={home:$('home'),achievements:$('achievements-screen'),characters:$('character-screen'),settings:$('settings-screen'),credits:$('credits-screen'),loading:$('loading-screen'),pause:$('pause-screen'),over:$('end-screen')};
 const achievementStar='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2C13.3 8.3 15.7 10.7 22 12C15.7 13.3 13.3 15.7 12 22C10.7 15.7 8.3 13.3 2 12C8.3 10.7 10.7 8.3 12 2Z"/></svg>';
 const achievementQueue=[];let achievementTimer=0;
+let comboTimer=0;
+const comboColors=['#55dcff','#6bf6a2','#d3f36b','#ffd166','#ff9a57','#ff648c','#e381ff','#a18bff','#63a8ff'];
+function hideCombo(){
+  clearTimeout(comboTimer);comboTimer=0;$('combo-indicator').classList.add('hidden');
+}
+function showCombo(count){
+  if(count<2)return;
+  const panel=$('combo-indicator');
+  const color=comboColors[count-2]||'hsl('+Math.round((count*137.508)%360)+' 85% 70%)';
+  panel.style.setProperty('--combo-color',color);
+  $('combo-count').textContent='×'+count;
+  panel.classList.remove('hidden','combo-pop');
+  void panel.offsetWidth;
+  panel.classList.add('combo-pop');
+  clearTimeout(comboTimer);comboTimer=setTimeout(hideCombo,1050);
+}
 
 function renderAchievements(){
   $('achievement-count').textContent=achievements.unlocked.size+' / '+ACHIEVEMENTS.length+' sbloccati';
@@ -54,7 +70,7 @@ function showScreen(name){
   updateTopButtons();
   $('hud').classList.toggle('hidden',!['playing','pause','over'].includes(name));
   $('action-button').classList.toggle('hidden',name!=='playing'||game.state==='flight');
-  $('flight-help').classList.toggle('hidden',name!=='playing'||game.state!=='flight');
+  if(name!=='playing')hideCombo();
   if(name==='home'){audio.stopSpecialMusic();world.stopDiscoEffects(true);world.setPreview();}
 }
 async function startGame(){
@@ -70,7 +86,7 @@ async function startGame(){
   screen='playing';
   updateTopButtons();
   for(const el of Object.values(screens))el.classList.remove('visible');
-  $('hud').classList.remove('hidden');$('action-button').classList.remove('hidden');$('flight-help').classList.add('hidden');
+  $('hud').classList.remove('hidden');$('action-button').classList.remove('hidden');hideCombo();
   $('action-button').textContent='SPARA';const kbd=document.createElement('kbd');kbd.textContent='SPACE';$('action-button').append(kbd);
   game.angle=38;launching=false;updateHud();
   pumpAchievementBanner();
@@ -95,7 +111,7 @@ function doAction(){
   if(screen==='home'){startGame();return;}
   if(screen!=='playing')return;
   audio.recoverPlayback();const result=game.action();
-  if(result==='launch'){audio.launch();$('action-button').classList.add('hidden');$('flight-help').classList.remove('hidden');notify('LANCIO! SPAZIO PER LA SPINTA');}
+  if(result==='launch'){audio.launch();$('action-button').classList.add('hidden');hideCombo();notify('LANCIO! SPAZIO PER LA SPINTA');}
   if(result===true)audio.flap();
   updateHud();
 }
@@ -117,16 +133,17 @@ function drainEvents(){
       world.clearParticlesNear(event.x,event.y);
       audio.creatorHit(event.creator.slug);
       audio.comboChime(event.combo);
-      const combo=event.combo||1;$('creator-toast').textContent=combo>1?'✦ COMBO ×'+combo+' · BOOST EXTRA':'✦ '+event.creator.name;
-      notify(combo>1?'COMBO ×'+combo+' · SPINTA EXTRA'+(event.restoredFlaps?' · +'+event.restoredFlaps+' FLAP':''):'RIMBALZO · '+event.creator.name);
+      const combo=event.combo||1;
+      if(combo>1)showCombo(combo);
+      else notify('RIMBALZO · '+event.creator.name);
     }
     if(event.type==='item'){
-      if(event.item==='burger'){world.burst(event.x,event.y,'#f1bc58');$('creator-toast').textContent='PAUSA PANINO';notify('HAMBURGER · LO DIVORA');}
-      if(event.item==='spring'){world.burst(event.x,event.y,'#ffca58');audio.springBoing();$('creator-toast').textContent='MOLLA · SUPER RIMBALZO';notify('MOLLA · SUPER SALTO!');}
-      if(event.item==='poop'){world.poopSplash(event.x);audio.poopSplat();$('creator-toast').textContent='DISASTRO DI CACCA';notify('CUMULO DI CACCA · BLOCCATO NELLO SCHIZZO');}
-      if(event.item==='disco'){world.burst(event.x,event.y,'#ff54c8');audio.playDiscoTrack();$('creator-toast').textContent='DISCOTECA · MUSICA E LUCI';notify('DISCOTECA · MUSICA E LUCI PER 30 SECONDI');}
-      if(event.item==='lion'){world.burst(event.x,event.y,'#ffd267');audio.playLionTrack();$('creator-toast').textContent='IL LEONE · SUPER RIMBALZO';notify('IL LEONE · SUPER RIMBALZO · +5.000 PUNTI');}
-      if(event.item==='lemon'){world.burst(event.x,event.y,'#f4d637');audio.playLemonTrack();$('creator-toast').textContent='LIMONE · DAVID RUBINO';notify('LIMONE · PAUSA DI 5 SECONDI');}
+      if(event.item==='burger'){world.burst(event.x,event.y,'#f1bc58');notify('HAMBURGER · LO DIVORA');}
+      if(event.item==='spring'){world.burst(event.x,event.y,'#ffca58');audio.springBoing();notify('MOLLA · SUPER SALTO!');}
+      if(event.item==='poop'){world.poopSplash(event.x);audio.poopSplat();notify('CUMULO DI CACCA · BLOCCATO NELLO SCHIZZO');}
+      if(event.item==='disco'){world.burst(event.x,event.y,'#ff54c8');audio.playDiscoTrack();notify('DISCOTECA · MUSICA E LUCI PER 30 SECONDI');}
+      if(event.item==='lion'){world.burst(event.x,event.y,'#ffd267');audio.playLionTrack();notify('IL LEONE · SUPER RIMBALZO · +5.000 PUNTI');}
+      if(event.item==='lemon'){world.burst(event.x,event.y,'#f4d637');audio.playLemonTrack();notify('LIMONE · PAUSA DI 5 SECONDI');}
     }
     if(event.type==='discoEnd'){audio.stopDiscoTrack();world.stopDiscoEffects(true);}
     if(event.type==='lionEnd')audio.stopLionTrack(event.reason!=='timeout');
@@ -168,7 +185,8 @@ function frame(now){
   if(game.state==='over'&&lastState!=='over')showEnd();
   if(screen==='playing'){
     const aiming=game.state==='aim',flying=game.state==='flight';
-    $('action-button').classList.toggle('hidden',!aiming);$('flight-help').classList.toggle('hidden',!flying);
+    $('action-button').classList.toggle('hidden',!aiming);
+    if(!flying||game.combo<2)hideCombo();
     if(aiming)$('action-button').firstChild.textContent='SPARA';
   }
   const mode=screen==='playing'||screen==='pause'||screen==='over'?'game':screen==='characters'?'gallery':'menu';

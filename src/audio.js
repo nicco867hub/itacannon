@@ -228,9 +228,30 @@ export class AudioManager {
   }
   launch(){
     if(!this.ctx||!this.enabled)return;
-    const t=this.ctx.currentTime;
-    this.tone(138,.4,'sawtooth',.2,t,48);
-    this.tone(480,.23,'triangle',.13,t+.02,95);
+    const t=this.ctx.currentTime,ctx=this.ctx;
+    if(!this.launchNoise){
+      const length=Math.floor(ctx.sampleRate*.8);
+      this.launchNoise=ctx.createBuffer(1,length,ctx.sampleRate);
+      const samples=this.launchNoise.getChannelData(0);
+      let low=0;
+      for(let i=0;i<length;i++){
+        const white=Math.random()*2-1;
+        low=.78*low+.22*white;
+        samples[i]=.58*white+.72*low;
+      }
+    }
+    const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),amp=ctx.createGain();
+    source.buffer=this.launchNoise;filter.type='lowpass';filter.Q.value=.7;
+    filter.frequency.setValueAtTime(1900,t);
+    filter.frequency.exponentialRampToValueAtTime(110,t+.65);
+    amp.gain.setValueAtTime(.0001,t);
+    amp.gain.exponentialRampToValueAtTime(.38,t+.008);
+    amp.gain.exponentialRampToValueAtTime(.0001,t+.75);
+    source.connect(filter);filter.connect(amp);amp.connect(this.master);
+    source.onended=()=>{source.disconnect();filter.disconnect();amp.disconnect();};
+    source.start(t);source.stop(t+.8);
+    this.tone(108,.48,'sine',.25,t,32);
+    this.tone(310,.12,'triangle',.1,t,65);
   }
   flap(){this.tone(600,.09,'triangle',.045,undefined,260);}
   comboChime(count){

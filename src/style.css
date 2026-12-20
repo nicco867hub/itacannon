@@ -54,3 +54,21 @@
 .achievement-button-icon path{fill:currentColor}
 
 .achievement-symbol svg,.achievement-icon svg{display:block;width:20px;height:20px;fill:currentColor}
+
+/* Combo feedback appears only after consecutive hits. */
+.combo-indicator{
+  position:absolute;left:50%;bottom:8%;transform:translateX(-50%);
+  display:flex;align-items:center;gap:10px;padding:9px 16px;
+  color:var(--combo-color,#55dcff);background:rgba(15,23,38,.88);
+  border:1px solid var(--combo-color,#55dcff);border-radius:12px;
+  box-shadow:0 4px 20px color-mix(in srgb,var(--combo-color,#55dcff) 24%,transparent);
+  pointer-events:none;white-space:nowrap;
+}
+.combo-indicator span{font:600 10px 'DM Mono',monospace;letter-spacing:.13em}
+.combo-indicator strong{font:700 23px/1 'Space Grotesk',system-ui,sans-serif}
+.combo-indicator.combo-pop{animation:combo-pop .22s ease-out}
+@keyframes combo-pop{
+  from{opacity:.5;transform:translateX(-50%) scale(.86)}
+  to{opacity:1;transform:translateX(-50%) scale(1)}
+}
+@media(prefers-reduced-motion:reduce){.combo-indicator.combo-pop{animation:none}}

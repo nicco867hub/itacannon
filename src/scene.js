@@ -346,7 +346,6 @@ export function createPlayer(){
   const root=new THREE.Group();root.name='Pilota';
   const suit=mat(palette.shirt,.54), pants=mat(palette.pants,.7), skin=mat(palette.skin,.72), dark=mat('#202d3f',.46), white=mat('#fff9ec',.35), sole=mat('#252e40',.7);
   const torso=mesh(new THREE.CapsuleGeometry(.37,.68,5,12),suit,0,0,0);torso.scale.set(1,.92,.78);root.add(torso);
-  const belt=mesh(new THREE.TorusGeometry(.35,.028,10,36),mat('#f2bb5e',.4,.15),0,-.31,0);belt.rotation.x=Math.PI/2;belt.scale.set(1.05,.82,1);root.add(belt);
   const head=new THREE.Group();head.position.set(0,.72,.01);root.add(head);
   head.add(mesh(new THREE.SphereGeometry(.48,20,16),skin,0,0,0));
   head.add(mesh(new THREE.SphereGeometry(.12,12,10),skin,-.45,-.04,0));head.add(mesh(new THREE.SphereGeometry(.12,12,10),skin,.45,-.04,0));
@@ -601,8 +600,6 @@ function makeCannon(){
     root.add(upright);
     const bearing=mesh(new THREE.CylinderGeometry(.19,.19,.23,24),gold,.03,1.25,side*.88);
     bearing.rotation.x=Math.PI/2;root.add(bearing);
-    const axle=mesh(new THREE.CylinderGeometry(.12,.12,.34,18),metal,-.28,.72,side*.99);
-    axle.rotation.x=Math.PI/2;root.add(axle);
   }
   const crossbeam=softMesh(.38,.24,1.85,wood,.94,.39,0,.08);root.add(crossbeam);
   for(const side of [-1,1]){
