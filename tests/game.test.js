@@ -47,11 +47,25 @@ test('The first landing after a lion has a stronger impact-based bounce',()=>{
 test('Lion is rare and never appears consecutively',()=>{
   const game=new GameModel(),random=Math.random;
   try{
-    assert.ok(LION_SPAWN_CHANCE<.01);
+    assert.ok(LION_SPAWN_CHANCE>.01&&LION_SPAWN_CHANCE<.025);
     Math.random=()=>LION_SPAWN_CHANCE/2;assert.equal(game.pickItemType(),'lion');
     assert.notEqual(game.pickItemType('lion'),'lion');
     Math.random=()=>LION_SPAWN_CHANCE*2;assert.notEqual(game.pickItemType(),'lion');
   }finally{Math.random=random;}
+});
+
+test('Ground impacts emit friction events without confusing creator bounces',()=>{
+  const game=new GameModel();game.state='flight';game.creators=[];game.items=[];
+  Object.assign(game.player,{x:0,y:.761,z:0,vx:15,vy:-10});game.integrate(1/120);
+  const impact=game.creatorEvents.find(event=>event.type==='groundImpact');
+  assert.ok(impact.impact>9&&impact.slide>14);
+  Object.assign(game.player,{y:.761,vy:-10});game.integrate(1/120);
+  assert.equal(game.creatorEvents.filter(event=>event.type==='groundImpact').length,1,'Contatti ravvicinati attenuati');
+  const creator=new GameModel();creator.state='flight';creator.items=[];
+  creator.creators=[{profile:{bounce:.5,kick:{forward:3,lift:6}},x:0,y:1.19,z:0,hit:false}];
+  Object.assign(creator.player,{x:0,y:1.19,z:0,vx:10,vy:0});creator.integrate(1/120);
+  assert.ok(creator.creatorEvents.some(event=>event.type==='creator'));
+  assert.ok(!creator.creatorEvents.some(event=>event.type==='groundImpact'));
 });
 
 test('Lemon scene ends and signals audio stop after three seconds',()=>{

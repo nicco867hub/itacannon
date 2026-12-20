@@ -18,6 +18,7 @@ export class AudioManager {
       jazz:{file:'chill-jazz.wav',level:.24}
     };
     this.fartBuffer=null;
+    this.groundNoise=null;
     this.crunchBuffer=null;
     this.chewingSample={};this.mouthClips=[];
     this.burgerLevels=BURGER_BITE_OFFSETS.map(()=>.16);
@@ -365,6 +366,35 @@ export class AudioManager {
     this.launchStopTimer=setTimeout(()=>this.stopLaunchSound(),950);
   }
   flap(){this.tone(600,.09,'triangle',.045,undefined,260);}
+  groundImpact(impact,slide){
+    const ctx=this.ctx;
+    if(ctx?.state!=='running'||!this.master||!this.enabled||impact<.9)return;
+    const force=Math.min(1,Math.max(0,(impact-.9)/20)),speed=Math.min(1,Math.max(0,slide/35)),t=ctx.currentTime;
+    if(!this.groundNoise){
+      this.groundNoise=ctx.createBuffer(1,Math.floor(ctx.sampleRate*.45),ctx.sampleRate);
+      const data=this.groundNoise.getChannelData(0);
+      for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+    }
+    const noise=(type,from,to,start,duration,level,attack)=>{
+      const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),amp=ctx.createGain();
+      source.buffer=this.groundNoise;filter.type=type;filter.Q.value=.7;
+      filter.frequency.setValueAtTime(from,start);filter.frequency.exponentialRampToValueAtTime(to,start+duration);
+      amp.gain.setValueAtTime(0,start);amp.gain.linearRampToValueAtTime(level,start+attack);
+      amp.gain.linearRampToValueAtTime(0,start+duration);
+      source.connect(filter);filter.connect(amp);amp.connect(this.master);
+      source.onended=()=>{source.disconnect();filter.disconnect();amp.disconnect();};
+      source.start(start,0,duration);
+    };
+    noise('lowpass',700+force*600,120,t,.09+force*.06,.07+force*.19,.003);
+    noise('bandpass',1000+speed*900,350,t+.018,.12+speed*.19,.025+speed*.085,.018);
+    const osc=ctx.createOscillator(),amp=ctx.createGain();
+    osc.type='sine';osc.frequency.setValueAtTime(85+force*35,t);
+    osc.frequency.exponentialRampToValueAtTime(38,t+.11);
+    amp.gain.setValueAtTime(0,t);amp.gain.linearRampToValueAtTime(.035+force*.12,t+.004);
+    amp.gain.linearRampToValueAtTime(0,t+.13);
+    osc.connect(amp);amp.connect(this.master);osc.onended=()=>{osc.disconnect();amp.disconnect();};
+    osc.start(t);osc.stop(t+.14);
+  }
   comboChime(count){
     if(this.ctx?.state!=='running'||!this.enabled||count<3||count%2!==1)return;
     const tier=(count-3)/2,t=this.ctx.currentTime;

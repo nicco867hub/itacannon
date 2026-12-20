@@ -18,7 +18,7 @@ const PHYSICS_STEP=1/120;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const randomBetween=(min,max)=>min+Math.random()*(max-min);
 const ITEM_TYPES=['burger','spring','poop','disco','lemon'];
-export const LION_SPAWN_CHANCE=.008;
+export const LION_SPAWN_CHANCE=.018;
 const MAX_FLAPS_PER_LAUNCH=8;
 const FLAP_COST=100/MAX_FLAPS_PER_LAUNCH;
 const FLAP_REGEN_SECONDS=4;
@@ -35,7 +35,7 @@ export class GameModel {
     this.angle=38; this.power=.5; this.phaseClock=0;
     this.cannonX=-2.3;
     this.player={x:-.3,y:2.2,z:0,vx:0,vy:0,vz:0,rotation:0,spin:0};
-    this.groundContacts=0;
+    this.groundContacts=0;this.lastGroundImpactAt=-Infinity;
     this.maxShots=3;this.shotsUsed=0;this.rearmProgress=0;this.rearmDuration=0;this.rearmTo=null;this.rearmFromCannonX=this.cannonX-14;
     this.specialProgress=0;this.specialDuration=0;this.discoRemaining=0;this.lionRemaining=0;
     this.lionBouncePending=false;
@@ -57,7 +57,7 @@ export class GameModel {
     this.player.x=this.cannonX+.03+Math.cos(a)*CANNON_MUZZLE_OFFSET; this.player.y=.14+1.25+Math.sin(a)*CANNON_MUZZLE_OFFSET;
     this.player.vx=Math.cos(a)*speed; this.player.vy=Math.sin(a)*speed;
     this.player.rotation=a; this.player.spin=0; this.launchAngle=a;
-    this.groundContacts=0;this.lionBouncePending=false;
+    this.groundContacts=0;this.lionBouncePending=false;this.lastGroundImpactAt=-Infinity;
     this.state='flight'; this.elapsed=0;this.flap=0;this.flapStroke=-1;this.flapStrokeQueued=false; this.energy=100;this.boostedFlaps=0;this.flapRegenProgress=0;this.shotsUsed++;
     this.accumulator=0;
   }
@@ -217,6 +217,10 @@ export class GameModel {
     }
     if(p.y<.76&&p.vy<0){
       const impact=Math.abs(p.vy),lionLanding=this.lionBouncePending;
+      if(impact>=.9&&this.elapsed-this.lastGroundImpactAt>=.08){
+        this.creatorEvents.push({type:'groundImpact',impact,slide:Math.abs(p.vx)});
+        this.lastGroundImpactAt=this.elapsed;
+      }
       p.y=.76;p.vy=lionLanding?Math.min(28,impact*.58):impact*.22;p.vx*=lionLanding ? .94 : .82;
       this.lionBouncePending=false;this.groundContacts++;this.combo=0;
       if(this.groundContacts>=3&&Math.abs(p.vy)<1.2&&Math.abs(p.vx)<4.2)this.endFlight();

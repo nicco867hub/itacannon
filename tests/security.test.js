@@ -160,6 +160,17 @@ test('Burger bites restore the layered recordings used before the News update',(
   assert.equal(buffers[0].buffer,audio.chewingSample.buffer);assert.equal(buffers[1].buffer,audio.mouthClips[0]);
 });
 
+test('Ground audio combines a thud and friction only while effects are enabled',()=>{
+  const audio=new AudioManager(),starts=[];
+  const param=()=>({value:0,setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}});
+  const node=()=>({gain:param(),frequency:param(),Q:param(),connect(){},disconnect(){},start:(...args)=>starts.push(args),stop(){}});
+  audio.ctx={state:'running',currentTime:2,sampleRate:1000,createBuffer(_channels,length){
+    const data=new Float32Array(length);return {getChannelData:()=>data};
+  },createBufferSource:node,createBiquadFilter:node,createGain:node,createOscillator:node};
+  audio.master={};audio.groundImpact(12,20);assert.equal(starts.length,3);
+  audio.enabled=false;audio.groundImpact(12,20);assert.equal(starts.length,3);
+});
+
 test('Background preload does not require playback permission',async()=>{
   const audio=new AudioManager();let attempts=0;
   audio.recoverPlayback=()=>{attempts++;};

@@ -183,6 +183,7 @@ function showEnd(){
 function drainEvents(){
   for(const event of game.creatorEvents.splice(0)){
     queueAchievements(achievements.onEvent(event));
+    if(event.type==='groundImpact')audio.groundImpact(event.impact,event.slide);
     if(event.type==='burgerBite')audio.burgerCrunch(event.index);
     if(event.type==='creator'){
       world.clearParticlesNear(event.x,event.y);
