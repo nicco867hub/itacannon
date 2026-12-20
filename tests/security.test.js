@@ -107,6 +107,34 @@ test('Effects toggle leaves background music enabled even during an object track
   audio.toggle();assert.equal(lion.muted,false);assert.equal(jazz.paused,true);
 });
 
+test('Background music loops from a decoded buffer and resumes after special music',()=>{
+  const audio=new AudioManager(),sources=[],starts=[];
+  const gain=()=>({gain:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(){},disconnect(){}});
+  audio.ctx={state:'running',currentTime:10,createGain:gain,createBufferSource(){
+    const source={connect(){},disconnect(){},start:(...args)=>starts.push(args),stop(){}};
+    sources.push(source);return source;
+  }};
+  audio.musicMaster={};audio.initializing=Promise.resolve();
+  const track=audio.tracks.jazz;
+  track.buffer={duration:30};track.element={paused:false,currentTime:4,pause(){this.paused=true;},play(){throw Error('Unexpected fallback');}};
+  audio.ensureJazz();assert.equal(track.source,sources[0]);assert.equal(track.element.paused,true);
+  assert.deepEqual(starts,[[10,4]]);
+  audio.maintainPlayback();assert.equal(sources.length,1);
+  audio.ctx.currentTime=12;audio.pauseJazz();assert.equal(track.source,null);assert.equal(track.offset,6);
+  audio.activeSpecial='lion';audio.ensureJazz();assert.equal(sources.length,1);
+  audio.activeSpecial=null;audio.ensureJazz();assert.deepEqual(starts[1],[12,6]);
+  sources[0].onended();assert.equal(track.source,sources[1]);
+});
+
+test('Background fallback remains available without a running audio context',()=>{
+  const audio=new AudioManager();audio.initializing=Promise.resolve();
+  audio.ctx={state:'closed'};
+  const element={paused:true,currentTime:0,play(){this.paused=false;return Promise.resolve();},pause(){this.paused=true;}};
+  audio.tracks.jazz.element=element;audio.tracks.jazz.buffer={duration:30};
+  audio.ensureJazz();assert.equal(element.paused,false);
+  audio.toggleBackground();assert.equal(element.paused,true);
+});
+
 test('Runtime source has no HTML injection or code execution sinks',()=>{
   for(const name of readdirSync(new URL('../src/',import.meta.url)).filter(n=>n.endsWith('.js'))){
     const source=readFileSync(new URL('../src/'+name,import.meta.url),'utf8');

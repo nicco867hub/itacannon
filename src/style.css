@@ -129,24 +129,11 @@ html,body{overscroll-behavior:none}
 .hud-stats .hud-distance strong{margin-top:6px;font:500 14px 'DM Mono',monospace;letter-spacing:normal}
 .hud-stats .hud-distance strong span{margin-left:3px;color:var(--acid);font:500 9px 'DM Mono',monospace}
 @media(max-width:850px){
-  .hud .hud-stats{top:max(140px,22%);right:5%;justify-content:space-between;gap:5px}
+  .hud .hud-stats{top:max(92px,22%);right:5%;justify-content:space-between;gap:5px}
 }
 @media(max-width:560px){
   .hud-stats .hud-distance strong{font-size:12px}
 }
 @media(max-height:520px) and (any-pointer:coarse){
-  .hud .hud-stats{top:max(140px,30%)}
+  .hud .hud-stats{top:max(105px,24%)}
 }
-
-.hud .hud-stats,.hud .hud-right{padding:10px 14px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:rgba(16,24,39,.72)}
-.hud-stats small,.hud-right small,.hud-right .record-tag{color:#d2dbeb}
-.hud-stats small{font-size:10px}
-.hud-stats strong,.hud-stats .hud-distance strong{font-size:18px;color:#fff}
-.hud-stats .hud-distance strong span,.hud-stats strong i{font-size:10px}
-@media(max-width:850px){
-  .hud .hud-stats{padding:8px 10px}
-  .hud-stats small{font-size:9px;letter-spacing:.04em}
-  .hud-stats strong,.hud-stats .hud-distance strong{font-size:14px}
-  .hud .hud-right{padding:7px 9px}
-}
-@media(max-width:380px){.hud-stats small{font-size:8px}.hud-stats strong,.hud-stats .hud-distance strong{font-size:12px}}
