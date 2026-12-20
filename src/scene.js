@@ -880,6 +880,7 @@ export class WorldView {
       pose.armPivots[0].scale.y=1;pose.armPivots[1].scale.y=1;
       const strokeProgress=game.flapStroke>=0?game.flapStroke:1;
       const strokeWeight=THREE.MathUtils.smoothstep(strokeProgress,0,.12)*(1-THREE.MathUtils.smoothstep(strokeProgress,.88,1));
+      const kick=Math.sin(Math.PI*strokeProgress)**2;
       for(let side=0;side<2;side++){
         const motion=flightArmMotion(t,side,fall,flap,bodyLag),stroke=swimStroke(strokeProgress,side);
         const shoulder=new THREE.Quaternion().setFromEuler(new THREE.Euler(motion.x,motion.y,motion.z));
@@ -892,11 +893,10 @@ export class WorldView {
         pose.forearms[side].quaternion.copy(elbow);
       }
       this.flightArmsActive=true;
-      const idleLegMotion=1-strokeWeight;
-      pose.legs[0].rotation.z=-.35+idleLegMotion*(bodyLag*.28+Math.sin(game.elapsed*5+p.spin)*.25);
-      pose.legs[1].rotation.z=.35+idleLegMotion*(bodyLag*.28-Math.sin(game.elapsed*5+p.spin)*.25);
-      for(const leg of pose.legs)leg.rotation.x=0;
-      for(const boot of pose.boots)boot.rotation.x=.35+fall*.15;
+      pose.legs[0].rotation.z=-.35+bodyLag*.28+Math.sin(game.elapsed*5+p.spin)*.25-kick*.55;
+      pose.legs[1].rotation.z=.35+bodyLag*.28-Math.sin(game.elapsed*5+p.spin)*.25+kick*.55;
+      for(const leg of pose.legs)leg.rotation.x=kick*.4;
+      for(const boot of pose.boots)boot.rotation.x=.35+fall*.15+kick*.3;
       pose.head.position.y=.72;pose.head.rotation.set(THREE.MathUtils.clamp(.16+bodyLag*.55,.08,.42),0,Math.sin(game.elapsed*6+p.spin)*.025);
       this.foodProp.visible=false;
       this.cannon.userData.pivot.rotation.z=game.launchAngle??.55;
