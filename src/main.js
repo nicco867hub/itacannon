@@ -161,7 +161,7 @@ let prev=performance.now();
 function frame(now){
   const dt=Math.min(.05,(now-prev)/1000);prev=now;
   game.update(dt);drainEvents();
-  if(screen==='playing')queueAchievements(achievements.checkScore(game.score));
+  if(screen==='playing')queueAchievements(achievements.checkDistance(game.distance));
   pumpAchievementBanner();
   if(screen==='playing'||screen==='pause')updateHud();
   if(game.state==='over'&&lastState!=='over')showEnd();

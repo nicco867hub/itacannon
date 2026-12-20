@@ -4,8 +4,8 @@ export const ACHIEVEMENTS=[
   {id:'trimon',name:'Trimon',description:'Colpisci TheRealMarza una volta.'},
   {id:'compilation',name:'Compilation',description:'Raccogli il limone una volta.'},
   {id:'lion',name:'Il leone',description:'Raccogli il leone una volta.'},
-  {id:'supreme',name:'Cannoniere Supremo',description:'Fai 5.000 punti in una singola run.'},
-  {id:'cannon-king',name:'Il Re Cannoniere',description:'Fai 10.000 punti in una singola run.'},
+  {id:'supreme',name:'Cannoniere Supremo',description:'Percorri 5.000 metri in una singola run.'},
+  {id:'cannon-king',name:'Il Re Cannoniere',description:'Percorri 10.000 metri in una singola run.'},
   {id:'lion-king',name:'Il Re Leone',description:'Raccogli due leoni nella stessa run.'}
 ];
 
@@ -46,7 +46,7 @@ export class AchievementManager {
     }
     return [];
   }
-  checkScore(score){
-    return [...(score>=5000?this.unlock('supreme'):[]),...(score>=10000?this.unlock('cannon-king'):[])];
+  checkDistance(meters){
+    return [...(meters>=5000?this.unlock('supreme'):[]),...(meters>=10000?this.unlock('cannon-king'):[])];
   }
 }
