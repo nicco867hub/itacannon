@@ -80,6 +80,16 @@ test('Runtime source has no HTML injection or code execution sinks',()=>{
   }
 });
 
+test('Runtime network access remains limited to local audio',()=>{
+  for(const name of readdirSync(new URL('../src/',import.meta.url)).filter(n=>n.endsWith('.js'))){
+    const source=readFileSync(new URL('../src/'+name,import.meta.url),'utf8')
+      .replaceAll('http://www.w3.org/2000/svg','');
+    assert.doesNotMatch(source,/https?:\/\/|\b(?:XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b/,name);
+    if(name!=='audio.js')assert.doesNotMatch(source,/\bfetch\s*\(/,name);
+    assert.doesNotMatch(source,/\bdocument\.cookie\b|\bsessionStorage\b|\bindexedDB\b/,name);
+  }
+});
+
 test('Production policy and workflow restrict executable content',()=>{
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   const workflow=readFileSync(new URL('../.github/workflows/pages.yml',import.meta.url),'utf8');

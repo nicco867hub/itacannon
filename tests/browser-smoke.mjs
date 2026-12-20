@@ -59,6 +59,17 @@ try{
     if(result.exceptionDetails)throw Error(result.exceptionDetails.text);
     return result.result.value;
   };
+  const unexpectedRequests=()=>requests.filter(url=>{
+    if(url.startsWith('data:')||url.startsWith('blob:'))return false;
+    const parsed=new URL(url);
+    if(parsed.origin!==origin||!parsed.pathname.startsWith('/itacannon/'))return true;
+    const path=parsed.pathname.slice('/itacannon/'.length);
+    const allowedPath=path===''||path==='favicon.svg'||
+      /^assets\/(?:index-[\w-]+\.(?:js|css)|audio\/[\w.-]+\.(?:mp3|wav|ogg))$/.test(path);
+    const allowedQuery=!parsed.search||(path===''&&parsed.search==='?mobile-test=1')||
+      (path==='assets/audio/pesh-hit.mp3'&&parsed.search==='?v=2');
+    return !allowedPath||!allowedQuery;
+  });
   const clickElement=async selector=>{
     const point=await evaluate(`(()=>{const r=document.querySelector('${selector}').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
     await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...point});
@@ -101,7 +112,7 @@ try{
   assert.deepEqual(violations,[],'Violazioni CSP');
   assert.deepEqual(exceptions,[],'Eccezioni JavaScript');
   assert.deepEqual(failedResponses,[],'Risposte HTTP di errore');
-  assert.deepEqual(requests.filter(url=>!url.startsWith(origin+'/')&&!url.startsWith('data:')&&!url.startsWith('blob:')),[],'Richieste esterne');
+  assert.deepEqual(unexpectedRequests(),[],'Richieste non previste');
   // Exercise actual touch events on a phone-sized viewport.
   await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2,mobile:true});
   await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
@@ -133,7 +144,7 @@ try{
   await until(()=>evaluate(`parseFloat(document.querySelector('#energy-bar').style.width) < ${energyBefore}`),'flap tablet');
   assert.deepEqual(await evaluate('window.__csp'),[],'Violazioni CSP mobile');
   assert.deepEqual(failedResponses,[],'Risposte HTTP di errore mobile');
-  assert.deepEqual(requests.filter(url=>!url.startsWith(origin+'/')&&!url.startsWith('data:')&&!url.startsWith('blob:')),[],'Richieste esterne mobile');
+  assert.deepEqual(unexpectedRequests(),[],'Richieste non previste mobile');
   // Storage restrictions must not prevent the menu from loading.
   await send('Page.addScriptToEvaluateOnNewDocument',{source:
     "window.__storageBlockedTest=true;Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Blocked','SecurityError')}});"});

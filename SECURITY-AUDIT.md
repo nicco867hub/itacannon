@@ -1,32 +1,39 @@
 # Audit di sicurezza
 
-Data 19 dicembre 2026. Base esaminata `b37c148`.
+Base esaminata `dab92a9`. Verifica del repository pubblico e della build GitHub Pages.
 
 ## Ambito
 
-Sorgenti, HTML, CSS, configurazione Vite, lockfile, workflow, file pubblici e tutti gli oggetti raggiungibili dalla cronologia Git locale. Il controllo dei segreti usa firme di credenziali note e assegnazioni sospette. Non garantisce l’assenza di segreti offuscati. Per i file audio sono stati controllati anche indicatori testuali di percorsi locali, indirizzi email e coordinate.
+- HTML, CSS, sorgenti JavaScript, configurazione Vite, test, workflow, lockfile, documentazione e file pubblici.
+- Cronologia Git raggiungibile nel clone locale. Sono stati esaminati 147 oggetti di tipo file in 36 commit con firme di credenziali note.
+- Metadati testuali dei 16 file audio, cercando indicatori di email, percorsi locali e geolocalizzazione.
+- Dipendenze bloccate e relativi avvisi pubblicati nel registro.
 
-## Interventi
+## Risultati
 
-- Sostituito l’inserimento HTML dinamico con nodi DOM e testo.
-- Gestiti storage bloccato, valori non validi e scritture fallite. Record e preferenze restano locali.
-- Rafforzata la Content Security Policy della build. Script e stili esterni devono provenire dall’origine del sito.
-- Bloccate le versioni delle azioni GitHub tramite commit SHA. Il checkout non conserva le credenziali. Il workflow esegue test e audit delle dipendenze.
-- Escluse dalla build tre registrazioni non utilizzate. I file originali restano nel repository.
+| Area | Esito |
+| --- | --- |
+| Segreti | Nessuna corrispondenza con le firme controllate |
+| Dipendenze | `pnpm audit --json` ha restituito 0 avvisi |
+| XSS | Nessun sink HTML dinamico o esecuzione di stringhe rilevato nei sorgenti |
+| Rete | Le richieste osservate in Chromium sono limitate alle risorse del gioco |
+| Dati locali | Record, obiettivi e preferenze sono conservati nel browser |
+| GitHub Pages | Build statica, URL relativi e risposta HTTPS verificati |
 
-## Verifiche
+## Protezioni
 
-`pnpm audit --json` non ha segnalato vulnerabilità note nel lockfile al momento del controllo. La build Vite, i test Node e la verifica degli URL relativi sono riusciti. Il test Chromium headless ha verificato apertura dei pannelli, avvio, lancio, flap, storage bloccato, richieste HTTP e violazioni CSP.
+La build usa una Content Security Policy restrittiva. Il workflow blocca le azioni a commit specifici, non conserva le credenziali del checkout e installa le dipendenze senza script di installazione. È stato aggiunto un controllo dei segreti sui file tracciati prima dell’installazione. I test verificano anche le destinazioni di rete consentite.
 
-## Rischi residui
+## Limiti e rischi residui
 
-- I punteggi locali sono modificabili dal giocatore. Non esiste una classifica autenticata.
-- GitHub può registrare indirizzi IP dei visitatori per ragioni di sicurezza.
-- GitHub Pages non consente al progetto di impostare liberamente header HTTP come `frame-ancestors`. La CSP via meta non protegge dall’incorporamento in frame.
-- Le registrazioni presenti nel repository sono pubblicamente scaricabili. La titolarità e le autorizzazioni per tutti gli audio e le rappresentazioni dei creator richiedono verifica separata.
-- Il controllo automatico delle dipendenze rileva solo avvisi già pubblicati. Restano necessari aggiornamenti periodici e protezione degli account GitHub.
-- Il test browser copre Chromium e i percorsi indicati. Non sostituisce un penetration test indipendente.
+- Le firme non rilevano ogni segreto offuscato o dato personale. La scansione dei metadati audio è euristica.
+- I punteggi locali sono modificabili. Non sono presenti account o classifiche sul server.
+- GitHub può registrare gli indirizzi IP dei visitatori.
+- La CSP tramite meta non può imporre `frame-ancestors`. GitHub Pages non offre header personalizzati per questa protezione.
+- Gli audio originali presenti nel repository sono scaricabili. Diritti e autorizzazioni per le registrazioni e le rappresentazioni dei creator richiedono una verifica separata.
+- Gli avvisi delle dipendenze possono cambiare. Il test browser copre Chromium, inclusi viewport touch emulati. Safari e dispositivi fisici richiedono verifiche dedicate.
+- L’audit non sostituisce un penetration test indipendente.
 
-## Verifica dei comandi touch
+## Riproduzione
 
-I tocchi usano Pointer Events e ignorano i controlli dell’interfaccia. Non sono stati aggiunti servizi esterni o dati persistenti. I test Chromium includono lancio, flap, pausa e ripresa su viewport telefono e flap su viewport tablet emulati. La compatibilità su dispositivi fisici, in particolare Safari iOS, richiede una verifica separata.
+Esegui `pnpm run security:scan`, `pnpm audit --json`, `pnpm test`, `pnpm run build` e `pnpm run test:build`. Per il test browser imposta `CHROME_PATH` e avvia `node tests/browser-smoke.mjs` dopo la build.
