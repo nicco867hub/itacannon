@@ -42,3 +42,7 @@
 #home.visible .version-tag{width:min(240px,42vw);text-align:center}
 #home.visible~.corner-label{right:5.3%;bottom:15px;width:min(240px,42vw);text-align:center;pointer-events:none}
 @media(max-width:700px){#home.visible~.corner-label{right:7%;bottom:5px;width:min(210px,48vw)}}
+
+.close-button{display:grid;place-items:center;flex:none;padding:0;line-height:0}
+.close-button svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;pointer-events:none}
+.close-button:focus-visible{outline:2px solid var(--acid);outline-offset:3px}
