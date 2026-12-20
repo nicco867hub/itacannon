@@ -1,4 +1,4 @@
-import { GameModel, REGENERATED_FLAP_BOOST } from './game.js';
+import { GameModel, REGENERATED_FLAP_BOOST, LEMON_SCENE_SECONDS } from './game.js';
 import { WorldView } from './scene.js';
 import { CREATORS } from './creators.js';
 import { AudioManager } from './audio.js';
@@ -174,7 +174,7 @@ function drainEvents(){
       if(event.item==='poop'){world.poopSplash(event.x);audio.poopSplat();notify('CUMULO DI CACCA · BLOCCATO NELLO SCHIZZO');}
       if(event.item==='disco'){world.burst(event.x,event.y,'#ff54c8');audio.playDiscoTrack();notify('DISCOTECA · MUSICA E LUCI PER 30 SECONDI');}
       if(event.item==='lion'){world.burst(event.x,event.y,'#ffd267');audio.playLionTrack();notify('IL LEONE · SUPER RIMBALZO · +5.000 PUNTI');}
-      if(event.item==='lemon'){world.burst(event.x,event.y,'#f4d637');audio.playLemonTrack();notify('LIMONE · PAUSA DI 5 SECONDI');}
+      if(event.item==='lemon'){world.burst(event.x,event.y,'#f4d637');audio.playLemonTrack();notify('LIMONE · PAUSA DI '+LEMON_SCENE_SECONDS+' SECONDI');}
     }
     if(event.type==='discoEnd'){audio.stopDiscoTrack();world.stopDiscoEffects(true);}
     if(event.type==='lionEnd')audio.stopLionTrack(event.reason!=='timeout');

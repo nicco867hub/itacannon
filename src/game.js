@@ -3,6 +3,7 @@ import { safeStorage, boundedNumber } from './storage.js';
 
 export const CANNON_MUZZLE_OFFSET=1.94;
 export const BURGER_BITE_PHASES=[.28,.53,.78];
+export const LEMON_SCENE_SECONDS=3;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const randomBetween=(min,max)=>min+Math.random()*(max-min);
 const ITEM_TYPES=['burger','spring','poop','disco','lemon'];
@@ -182,7 +183,7 @@ export class GameModel {
           this.creatorEvents.push({type:'item',item:item.type,x:item.x,y:1.05,bonus:5000});
         }else{
           this.state=item.type==='burger'?'eating':item.type==='lemon'?'lemonScene':'poop';
-          this.specialProgress=0;this.specialDuration=item.type==='lemon'?5:item.type==='burger'?2.15:2.55;
+          this.specialProgress=0;this.specialDuration=item.type==='lemon'?LEMON_SCENE_SECONDS:item.type==='burger'?2.15:2.55;
           p.x=item.x;p.y=.76;p.vx=0;p.vy=0;p.rotation=0;this.combo=0;
           this.creatorEvents.push({type:'item',item:item.type,x:item.x,y:.9});
           return;
