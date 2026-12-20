@@ -78,7 +78,7 @@ $('creator-grid').replaceChildren(...CREATORS.map((creator,index)=>{
 }));
 
 function updateTopButtons(){
-  const playing=screen==='playing';$('pause-button').classList.toggle('hidden',!playing);$('sound-toggle').classList.toggle('hidden',playing);
+  const playing=screen==='playing';$('pause-button').classList.toggle('hidden',!playing);
 }
 function updateAudioButtons(){
   const music=$('music-toggle'),sound=$('sound-toggle');
@@ -86,7 +86,8 @@ function updateAudioButtons(){
   music.setAttribute('aria-label',(audio.backgroundEnabled?'Disattiva':'Attiva')+' musica di sottofondo');
   music.title=music.getAttribute('aria-label');
   sound.setAttribute('aria-pressed',String(audio.enabled));
-  sound.title=audio.enabled?'Disattiva tutto l’audio':'Attiva tutto l’audio';
+  sound.title=audio.enabled?'Disattiva gli effetti sonori':'Attiva gli effetti sonori';
+  sound.setAttribute('aria-label',sound.title);
 }
 
 function showScreen(name){

@@ -6,8 +6,9 @@ export class AudioManager {
   constructor(){
     this.ctx=null;
     this.master=null;
+    this.musicMaster=null;
     this.initializing=null;
-    this.enabled=true;
+    this.enabled=safeStorage.getItem('itacannon-effects')!=='off';
     this.backgroundEnabled=safeStorage.getItem('itacannon-background-music')!=='off';
     this.volume=boundedNumber(safeStorage.getItem('itacannon-volume'),100,0,100)/100;
     this.tracks={
@@ -55,6 +56,8 @@ export class AudioManager {
         this.master=this.ctx.createGain();
         this.master.gain.value=this.enabled?this.volume:0;
         this.master.connect(this.ctx.destination);
+        this.musicMaster=this.ctx.createGain();
+        this.musicMaster.gain.value=this.volume;this.musicMaster.connect(this.ctx.destination);
         this.ctx.addEventListener('statechange',()=>{
           if(this.ctx.state==='running'){this.contextWasRunning=true;this.ensureJazz();}
           else this.stopLaunchSound();
@@ -67,7 +70,7 @@ export class AudioManager {
         const url=base+'assets/audio/'+track.file;
         track.token=0;track.element=new Audio(url);
         track.element.preload='auto';track.element.volume=this.volume*track.level;
-        track.element.muted=!this.enabled;track.element.load();
+        track.element.muted=track!==this.tracks.jazz&&!this.enabled;track.element.load();
         if(track===this.tracks.jazz){
           track.element.loop=true;
           track.element.addEventListener('pause',()=>{setTimeout(()=>this.ensureJazz(),150);});
@@ -161,15 +164,18 @@ export class AudioManager {
     this.volume=boundedNumber(value,1,0,1);
     safeStorage.setItem('itacannon-volume',String(Math.round(this.volume*100)));
     if(this.master)this.master.gain.setTargetAtTime(this.enabled?this.volume:0,this.ctx.currentTime,.04);
+    if(this.musicMaster)this.musicMaster.gain.setTargetAtTime(this.volume,this.ctx.currentTime,.04);
     for(const track of Object.values(this.tracks))if(track.element&&!track.fadeTimer)track.element.volume=this.volume*track.level;
     for(const voice of this.hitVoices)this.updateHitVoiceVolume(voice);
   }
   toggle(){
     this.enabled=!this.enabled;
+    safeStorage.setItem('itacannon-effects',this.enabled?'on':'off');
     if(this.master)this.master.gain.setTargetAtTime(this.enabled?this.volume:0,this.ctx.currentTime,.05);
-    for(const track of Object.values(this.tracks))if(track.element)track.element.muted=!this.enabled;
+    for(const [name,track] of Object.entries(this.tracks))if(track.element&&name!=='jazz')track.element.muted=!this.enabled;
     for(const voice of this.hitVoices)voice.muted=!this.enabled;
-    if(this.enabled)this.ensureJazz();
+    if(this.enabled&&this.activeSpecial)this.pauseJazz();
+    else this.ensureJazz();
     return this.enabled;
   }
   toggleBackground(){
@@ -189,7 +195,7 @@ export class AudioManager {
   maintainPlayback(){
     if(!this.initializing)return;
     const jazz=this.tracks.jazz.element;
-    if(this.enabled&&this.backgroundEnabled&&!this.activeSpecial&&jazz){
+    if(this.backgroundEnabled&&(!this.activeSpecial||!this.enabled)&&jazz){
       const time=jazz.currentTime;
       this.jazzStalledChecks=!jazz.paused&&time===this.jazzLastTime?this.jazzStalledChecks+1:0;
       this.jazzLastTime=time;
@@ -435,14 +441,14 @@ export class AudioManager {
   ensureJazz(){
     const track=this.tracks.jazz;
     const element=track.element;
-    if(!this.enabled||!this.backgroundEnabled||!this.initializing||this.activeSpecial||!element||!element.paused||this.jazzStarting)return;
+    if(!this.backgroundEnabled||!this.initializing||(this.activeSpecial&&this.enabled)||!element||!element.paused||this.jazzStarting)return;
     element.loop=true;element.muted=false;element.volume=this.volume*track.level;
     const attempt=++this.jazzAttempt;
     this.jazzStartAt=performance.now();
     let playing;
     try{playing=element.play();}catch{return;}
     const starting=Promise.resolve(playing).then(()=>{
-      if(!this.enabled||!this.backgroundEnabled||this.activeSpecial)element.pause();
+      if(!this.backgroundEnabled||(this.activeSpecial&&this.enabled))element.pause();
     }).catch(()=>{}).finally(()=>{if(this.jazzAttempt===attempt)this.jazzStarting=null;});
     this.jazzStarting=starting;
   }
@@ -459,20 +465,21 @@ export class AudioManager {
     if(track.element)track.element.pause();
   }
   async playTrack(name){
-    if(name==='jazz'&&(!this.enabled||!this.backgroundEnabled||this.activeSpecial))return false;
+    if(name==='jazz'&&(!this.backgroundEnabled||(this.activeSpecial&&this.enabled)))return false;
     if(name!=='jazz'){
       for(const special of ['lion','disco','lemon'])this.stopTrack(special);
       this.activeSpecial=name;
-      this.pauseJazz();
+      if(this.enabled)this.pauseJazz();
+      else this.ensureJazz();
     }
     const track=this.tracks[name],token=++track.token;
     if(this.ctx?.state==='suspended'){try{await this.ctx.resume();}catch{}}
-    if(token!==track.token||(name==='jazz'&&this.activeSpecial))return false;
+    if(token!==track.token||(name==='jazz'&&this.activeSpecial&&this.enabled))return false;
     if(this.ctx?.state==='running'&&track.buffer){
       const source=this.ctx.createBufferSource(),gain=this.ctx.createGain(),t=this.ctx.currentTime;
       source.buffer=track.buffer;source.loop=true;
       gain.gain.setValueAtTime(.0001,t);gain.gain.linearRampToValueAtTime(track.level,t+.15);
-      source.connect(gain);gain.connect(this.master);
+      source.connect(gain);gain.connect(name==='jazz'?this.musicMaster:this.master);
       track.source=source;track.gain=gain;
       source.onended=()=>{
         const wasCurrent=track.source===source;
@@ -495,7 +502,7 @@ export class AudioManager {
       track.element.loop=true;
       await track.element.play();
       if(token!==track.token){
-        if(name==='jazz'&&(!this.backgroundEnabled||this.activeSpecial))track.element.pause();
+        if(name==='jazz'&&(!this.backgroundEnabled||(this.activeSpecial&&this.enabled)))track.element.pause();
         return false;
       }
       return true;

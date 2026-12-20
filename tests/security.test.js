@@ -87,6 +87,20 @@ test('Creator sounds have independent attack and release ramps',()=>{
   assert.deepEqual(ramps.slice(0,4),[['set',0,4],['ramp',.65,4.035],['set',.65,4.72],['ramp',0,5]]);
 });
 
+test('Effects toggle leaves background music enabled even during an object track',async()=>{
+  const audio=new AudioManager(),effectGains=[],musicGains=[];
+  audio.enabled=true;audio.ctx={currentTime:1};
+  audio.master={gain:{setTargetAtTime:value=>effectGains.push(value)}};
+  audio.musicMaster={gain:{setTargetAtTime:value=>musicGains.push(value)}};
+  audio.initializing=Promise.resolve();audio.activeSpecial='lion';
+  const jazz={paused:true,muted:false,play(){this.paused=false;return Promise.resolve();},pause(){this.paused=true;}};
+  const lion={muted:false};audio.tracks.jazz.element=jazz;audio.tracks.lion.element=lion;
+  audio.toggle();await Promise.resolve();
+  assert.equal(audio.enabled,false);assert.equal(jazz.muted,false);assert.equal(jazz.paused,false);
+  assert.equal(lion.muted,true);assert.deepEqual(effectGains,[0]);assert.deepEqual(musicGains,[]);
+  audio.toggle();assert.equal(lion.muted,false);assert.equal(jazz.paused,true);
+});
+
 test('Runtime source has no HTML injection or code execution sinks',()=>{
   for(const name of readdirSync(new URL('../src/',import.meta.url)).filter(n=>n.endsWith('.js'))){
     const source=readFileSync(new URL('../src/'+name,import.meta.url),'utf8');
