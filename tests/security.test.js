@@ -93,46 +93,36 @@ test('Creator sounds have independent attack and release ramps',()=>{
   assert.deepEqual(ramps.slice(0,4),[['set',0,4],['ramp',.65,4.035],['set',.65,4.72],['ramp',0,5]]);
 });
 
-test('Effects toggle leaves background music enabled even during an object track',async()=>{
+test('Effects toggle leaves background music enabled during an object track',()=>{
   const audio=new AudioManager(),effectGains=[],musicGains=[];
-  audio.enabled=true;audio.ctx={currentTime:1};
+  audio.ctx={state:'running',currentTime:1};
   audio.master={gain:{setTargetAtTime:value=>effectGains.push(value)}};
   audio.musicMaster={gain:{setTargetAtTime:value=>musicGains.push(value)}};
-  audio.initializing=Promise.resolve();audio.activeSpecial='lion';
-  const jazz={paused:true,muted:false,play(){this.paused=false;return Promise.resolve();},pause(){this.paused=true;}};
-  const lion={muted:false};audio.tracks.jazz.element=jazz;audio.tracks.lion.element=lion;
-  audio.toggle();await Promise.resolve();
-  assert.equal(audio.enabled,false);assert.equal(jazz.muted,false);assert.equal(jazz.paused,false);
-  assert.equal(lion.muted,true);assert.deepEqual(effectGains,[0]);assert.deepEqual(musicGains,[]);
-  audio.toggle();assert.equal(lion.muted,false);assert.equal(jazz.paused,true);
+  audio.activeSpecial='lion';
+  const actions=[];audio.pauseJazz=()=>actions.push('pause jazz');
+  audio.ensureJazz=()=>actions.push('jazz');audio.startBuffer=name=>actions.push(name);
+  audio.toggle();assert.equal(audio.enabled,false);assert.deepEqual(actions,['jazz']);
+  audio.toggle();assert.equal(audio.enabled,true);assert.deepEqual(actions,['jazz','pause jazz','lion']);
+  assert.deepEqual(effectGains,[0,1]);assert.deepEqual(musicGains,[]);
 });
 
-test('Background music loops from a decoded buffer and resumes after special music',()=>{
+test('Background loops from a decoded buffer and resumes from its position after special music',()=>{
   const audio=new AudioManager(),sources=[],starts=[];
-  const gain=()=>({gain:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(){},disconnect(){}});
+  const gain=()=>({gain:{setValueAtTime(){},linearRampToValueAtTime(){},cancelScheduledValues(){},setTargetAtTime(){}},connect(){},disconnect(){}});
   audio.ctx={state:'running',currentTime:10,createGain:gain,createBufferSource(){
     const source={connect(){},disconnect(){},start:(...args)=>starts.push(args),stop(){}};
     sources.push(source);return source;
   }};
-  audio.musicMaster={};audio.initializing=Promise.resolve();
-  const track=audio.tracks.jazz;
-  track.buffer={duration:30};track.element={paused:false,currentTime:4,pause(){this.paused=true;},play(){throw Error('Unexpected fallback');}};
-  audio.ensureJazz();assert.equal(track.source,sources[0]);assert.equal(track.element.paused,true);
-  assert.deepEqual(starts,[[10,4]]);
+  audio.musicMaster={};audio.master={};
+  audio.tracks.jazz.buffer={duration:30};audio.tracks.lion.buffer={duration:15};
+  audio.ensureMusic();assert.equal(audio.tracks.jazz.source,sources[0]);
+  assert.deepEqual(starts,[[10,0]]);
   audio.maintainPlayback();assert.equal(sources.length,1);
-  audio.ctx.currentTime=12;audio.pauseJazz();assert.equal(track.source,null);assert.equal(track.offset,6);
-  audio.activeSpecial='lion';audio.ensureJazz();assert.equal(sources.length,1);
-  audio.activeSpecial=null;audio.ensureJazz();assert.deepEqual(starts[1],[12,6]);
-  sources[0].onended();assert.equal(track.source,sources[1]);
-});
-
-test('Background fallback remains available without a running audio context',()=>{
-  const audio=new AudioManager();audio.initializing=Promise.resolve();
-  audio.ctx={state:'closed'};
-  const element={paused:true,currentTime:0,play(){this.paused=false;return Promise.resolve();},pause(){this.paused=true;}};
-  audio.tracks.jazz.element=element;audio.tracks.jazz.buffer={duration:30};
-  audio.ensureJazz();assert.equal(element.paused,false);
-  audio.toggleBackground();assert.equal(element.paused,true);
+  audio.ctx.currentTime=12;audio.playLionTrack();
+  assert.equal(audio.tracks.jazz.source,null);assert.equal(audio.tracks.jazz.offset,2);
+  assert.equal(audio.tracks.lion.source,sources[1]);
+  audio.stopLionTrack();assert.deepEqual(starts[2],[12,2]);
+  sources[0].onended();assert.equal(audio.tracks.jazz.source,sources[2]);
 });
 
 test('Burger bites have a synthetic fallback and respect the effects switch',()=>{
@@ -171,24 +161,31 @@ test('Ground audio combines a thud and friction only while effects are enabled',
   audio.enabled=false;audio.groundImpact(12,20);assert.equal(starts.length,3);
 });
 
-test('Background preload does not require playback permission',async()=>{
-  const audio=new AudioManager();let attempts=0;
-  audio.recoverPlayback=()=>{attempts++;};
-  audio.primeBytes=()=>Promise.resolve(new ArrayBuffer(8));
-  assert.equal(await audio.preloadBackground(100),true);assert.equal(attempts,1);
-  audio.primeBytes=()=>new Promise(()=>{});
-  assert.equal(await audio.preloadBackground(0),false);
-  audio.tracks.jazz.element={duration:30,buffered:{length:1,end:()=>30}};
-  assert.equal(await audio.preloadBackground(0),true);
-  audio.backgroundEnabled=false;assert.equal(await audio.preloadBackground(0),true);
+test('All audio must decode before readiness and failed files retry',async()=>{
+  const audio=new AudioManager(),seen=[],progress=[];
+  const old=globalThis.window;
+  globalThis.window={};
+  audio.ctx={state:'suspended',resume:()=>new Promise(()=>{})};
+  audio.fetchBuffer=async file=>{
+    seen.push(file);
+    if(file==='chill-jazz.wav'&&seen.filter(f=>f===file).length===1)throw Error('Temporary failure');
+    return {duration:1,numberOfChannels:1,sampleRate:10,getChannelData:()=>new Float32Array(10)};
+  };
+  try{
+    const loading=audio.init((n,total)=>progress.push([n,total]));
+    assert.equal(audio.ready,false);
+    await loading;
+    assert.equal(audio.ready,true);assert.equal(seen.length,14);
+    assert.deepEqual(progress.at(-1),[13,13]);
+    assert.ok(Object.values(audio.hitEffects).every(effect=>effect.buffer));
+    assert.ok(Object.values(audio.tracks).every(track=>track.buffer));
+  }finally{if(old===undefined)delete globalThis.window;else globalThis.window=old;}
 });
 
-test('Lion playback does not wait for a suspended audio context to resume',async()=>{
-  const audio=new AudioManager();let played=0;
-  audio.ctx={state:'suspended',resume:()=>new Promise(()=>{})};
-  audio.tracks.lion.element={readyState:1,currentTime:0,pause(){},play(){played++;return Promise.resolve();}};
-  audio.tracks.lion.token=0;
-  assert.equal(await audio.playLionTrack(),true);assert.equal(played,1);
+test('A pending autoplay resume cannot block a later gesture',async()=>{
+  const audio=new AudioManager();let attempts=0;
+  audio.ctx={state:'suspended',resume:()=>{attempts++;return new Promise(()=>{});}};
+  audio.recoverPlayback();audio.recoverPlayback();assert.equal(attempts,2);
 });
 
 test('Runtime source has no HTML injection or code execution sinks',()=>{

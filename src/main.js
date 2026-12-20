@@ -6,7 +6,6 @@ import { ACHIEVEMENTS, AchievementManager } from './achievements.js';
 
 const $=id=>document.getElementById(id);
 const game=new GameModel(),audio=new AudioManager(),achievements=new AchievementManager();
-audio.primeJazz();audio.primeLion();
 const world=new WorldView($('scene'));
 let screen='home',lastState=game.state,toastTimer=0,spaceLock=false,launching=false;
 const screens={home:$('home'),achievements:$('achievements-screen'),news:$('news-screen'),characters:$('character-screen'),settings:$('settings-screen'),credits:$('credits-screen'),loading:$('loading-screen'),pause:$('pause-screen'),over:$('end-screen')};
@@ -101,26 +100,10 @@ function showScreen(name){
   if(name!=='playing')hideCombo();
   if(name==='home'){audio.stopSpecialMusic();world.stopDiscoEffects(true);world.setPreview();}
 }
-async function startGame(){
-  if(launching)return;
+function startGame(){
+  if(launching||!audio.ready)return;
   launching=true;
-  audio.stopSpecialMusic();game.reset();world.resetEnvironment(true);screen='loading';$('game').classList.remove('is-playing');updateTopButtons();
-  for(const el of Object.values(screens))el.classList.remove('visible');
-  screens.loading.classList.add('visible');
-  $('load-progress').style.width='0%';$('load-count').textContent='0 / 7 AUDIO';
-  let audioWaitTimer;
-  try{
-    const loadingAudio=audio.init((loaded,total)=>{
-      if(screen!=='loading')return;
-      $('load-progress').style.width=(loaded/total*100)+'%';$('load-count').textContent=loaded+' / '+total+' AUDIO';
-    }).catch(()=>{});
-    if(!await audio.preloadBackground()){
-      launching=false;showScreen('home');notify('Musica non caricata. Riprova o disattivala dal pulsante in alto.');return;
-    }
-    // Other sound effects can continue loading during play.
-    await Promise.race([loadingAudio,new Promise(resolve=>{audioWaitTimer=setTimeout(resolve,1500);})]);
-  }catch{notify('Avvio in modalità audio ridotta');}
-  finally{clearTimeout(audioWaitTimer);}
+  audio.recoverPlayback();audio.stopSpecialMusic();game.reset();world.resetEnvironment(true);
   queueAchievements(achievements.startRun());
   screen='playing';
   $('game').classList.add('is-playing');
@@ -250,7 +233,7 @@ let prev=performance.now(),nextHudUpdate=0;
 document.addEventListener('visibilitychange',()=>{prev=performance.now();world.quality.reset();});
 function frame(now){
   const rawDt=(now-prev)/1000,dt=Math.min(.05,Math.max(0,rawDt));prev=now;
-  if(document.hidden){requestAnimationFrame(frame);return;}
+  if(document.hidden||screen==='loading'){requestAnimationFrame(frame);return;}
   world.observeFrame(rawDt);
   game.update(dt);drainEvents();
   if(screen==='playing'||screen==='pause')updateDistance();
@@ -268,5 +251,9 @@ function frame(now){
   world.update(game,dt,mode);world.updateParticles(dt);
   lastState=game.state;requestAnimationFrame(frame);
 }
-renderAchievements();updateAudioButtons();showScreen('home');world.setPreview();requestAnimationFrame(frame);
+renderAchievements();updateAudioButtons();showScreen('loading');world.setPreview();requestAnimationFrame(frame);
+void audio.init((loaded,total)=>{
+  $('load-progress').style.width=(loaded/total*100)+'%';
+  $('load-count').textContent=loaded+' / '+total+' AUDIO';
+}).then(()=>showScreen('home'));
 

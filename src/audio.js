@@ -22,8 +22,6 @@ export class AudioManager {
     this.crunchBuffer=null;
     this.chewingSample={};this.mouthClips=[];
     this.burgerLevels=BURGER_BITE_OFFSETS.map(()=>.16);
-    this.primedBytes=new Map();
-    this.jazzPrimed=false;
     this.hitEffects={
       blur:{file:'blur-hit-v2.mp3'},
       pesh:{file:'pesh-hit.mp3?v=2'},
@@ -37,115 +35,70 @@ export class AudioManager {
     this.launchSources=new Map();
     this.launchStopTimer=0;
     this.activeSpecial=null;
-    this.jazzStarting=null;
-    this.jazzLastTime=null;
-    this.jazzStalledChecks=0;
-    this.jazzAttempt=0;
-    this.jazzStartAt=0;
-    this.jazzRepairAfter=0;
-    this.contextWasRunning=false;
-    this.specialStarting=null;
-    this.lastContextTime=null;
-    this.stalledChecks=0;
-    this.contextRepair=null;
-    this.contextRecovery=null;
-    this.suspendedChecks=0;
-  }
-  primeBytes(name,file=this.tracks[name]?.file){
-    if(this.primedBytes.has(name))return this.primedBytes.get(name);
-    const url=(import.meta.env?.BASE_URL??'./')+'assets/audio/'+file;
-    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),45000);
-    const bytes=fetch(url,{priority:'high',signal:controller.signal})
-      .then(response=>response.ok?response.arrayBuffer():null).catch(()=>null).finally(()=>clearTimeout(timeout));
-    this.primedBytes.set(name,bytes);
-    void bytes.then(data=>{if(!data&&this.primedBytes.get(name)===bytes)this.primedBytes.delete(name);});
-    return bytes;
-  }
-  primeLion(){return this.primeBytes('lion');}
-  prepareJazzElement(){
-    const track=this.tracks.jazz;
-    if(track.element)return track.element;
-    const url=(import.meta.env?.BASE_URL??'./')+'assets/audio/'+track.file;
-    const element=track.element=new Audio(url);
-    element.preload='auto';element.loop=true;element.volume=this.volume*track.level;
-    element.addEventListener('pause',()=>{setTimeout(()=>this.ensureJazz(),150);});
-    element.addEventListener('ended',()=>this.ensureJazz());
-    return element;
-  }
-  primeJazz(){
-    this.jazzPrimed=true;
-    this.prepareJazzElement();
-    const bytes=this.primeBytes('jazz');
-    this.ensureJazz();
-    return bytes;
+    this.ready=false;
+    this.loadedTracks=0;
   }
   async init(onProgress=()=>{}){
-    const total=Object.keys(this.tracks).length+Object.keys(this.hitEffects).length+2;
-    onProgress(this.initializing?this.loadedTracks??0:0,total);
-    if(!this.initializing){
-      const Ctx=window.AudioContext||window.webkitAudioContext;
-      if(Ctx){
-        this.ctx=new Ctx();
-        this.master=this.ctx.createGain();
-        this.master.gain.value=this.enabled?this.volume:0;
-        this.master.connect(this.ctx.destination);
-        this.musicMaster=this.ctx.createGain();
-        this.musicMaster.gain.value=this.volume;this.musicMaster.connect(this.ctx.destination);
-        this.ctx.addEventListener('statechange',()=>{
-          if(this.ctx.state==='running'){this.contextWasRunning=true;this.ensureJazz();}
-          else this.stopLaunchSound();
-        });
-        this.contextWasRunning=this.ctx.state==='running';
-      }
-      const base=import.meta.env?.BASE_URL??'./';
-      this.loadedTracks=0;
-      const musicLoads=Object.values(this.tracks).map(async track=>{
-        const url=base+'assets/audio/'+track.file;
-        const existing=!!track.element;
-        track.token=0;
-        if(track===this.tracks.jazz)this.prepareJazzElement();
-        else track.element??=new Audio(url);
-        track.element.preload='auto';track.element.volume=this.volume*track.level;
-        track.element.muted=track!==this.tracks.jazz&&!this.enabled;
-        if(!existing)track.element.load();
-        if(track===this.tracks.jazz){
-          track.element.loop=true;
-        }
-        const primedName=track===this.tracks.lion?'lion':track===this.tracks.jazz?'jazz':null;
-        if(primedName&&this.ctx){
-          const bytes=await this.primeBytes(primedName);
-          if(bytes){try{track.buffer=await this.ctx.decodeAudioData(bytes.slice(0));}catch{}}
-          if(!track.buffer)await this.loadTrackBuffer(track,url);
-        }else await this.loadTrackBuffer(track,url);
-        if(track===this.tracks.jazz)this.ensureJazz();
-        onProgress(++this.loadedTracks,total);
+    if(this.ready){onProgress(this.loadedTracks,this.loadedTracks);return;}
+    if(this.initializing)return this.initializing;
+    const Ctx=window.AudioContext||window.webkitAudioContext;
+    if(!this.ctx&&Ctx){
+      this.ctx=new Ctx();
+      this.master=this.ctx.createGain();
+      this.master.gain.value=this.enabled?this.volume:0;
+      this.master.connect(this.ctx.destination);
+      this.musicMaster=this.ctx.createGain();
+      this.musicMaster.gain.value=this.volume;
+      this.musicMaster.connect(this.ctx.destination);
+      this.ctx.addEventListener('statechange',()=>{
+        if(this.ctx.state==='running')this.ensureMusic();
+        else this.stopLaunchSound();
       });
-      const hitLoads=Object.values(this.hitEffects).map(async effect=>{
-        const url=base+'assets/audio/'+effect.file;
-        effect.element=new Audio(url);effect.element.preload='auto';
-        await this.loadTrackBuffer(effect,url);
-        onProgress(++this.loadedTracks,total);
-      });
-      const chewingLoad=this.loadTrackBuffer(this.chewingSample,base+'assets/audio/eating-gravity.wav')
-        .then(()=>{this.prepareBurgerLevels();onProgress(++this.loadedTracks,total);});
-      const mouthLoad=this.loadMouthClips(base+'assets/audio/eating-pizza-short.ogg')
-        .catch(()=>{}).then(()=>onProgress(++this.loadedTracks,total));
-      this.initializing=Promise.allSettled([...musicLoads,...hitLoads,chewingLoad,mouthLoad]);
     }
-    if(this.ctx?.state==='suspended'){try{void this.ctx.resume().catch(()=>{});}catch{}}
-    this.ensureJazz();
-    await this.initializing;
-    onProgress(total,total);
-    this.ensureJazz();
+    const jobs=[
+      ...['jazz','lion','disco','lemon'].map(name=>({track:this.tracks[name],file:this.tracks[name].file})),
+      ...Object.values(this.hitEffects).map(track=>({track,file:track.file})),
+      {track:this.chewingSample,file:'eating-gravity.wav',prepare:()=>this.prepareBurgerLevels()},
+      {track:{},file:'eating-pizza-short.ogg',prepare:buffer=>this.loadMouthClips(buffer)}
+    ];
+    onProgress(0,jobs.length);
+    // Limit concurrent decoding to avoid memory and frame-time spikes on phones.
+    let next=0;
+    const worker=async()=>{
+      while(next<jobs.length){
+        const job=jobs[next++];
+        let delay=500;
+        while(!job.track.buffer){
+          try{
+            if(!this.ctx)throw Error('Audio context unavailable');
+            job.track.buffer=await this.fetchBuffer(job.file);
+            if(!job.track.buffer)throw Error('Audio unavailable');
+          }catch{
+            await new Promise(resolve=>setTimeout(resolve,delay));
+            delay=Math.min(8000,delay*2);
+          }
+        }
+        if(job.prepare)job.prepare(job.track.buffer);
+        onProgress(++this.loadedTracks,jobs.length);
+        this.ensureMusic();
+      }
+    };
+    this.initializing=Promise.all(Array.from({length:3},worker)).then(()=>{
+      this.ready=true;
+      this.ensureMusic();
+    });
+    this.recoverPlayback();
+    return this.initializing;
   }
-  async loadTrackBuffer(track,url){
-    if(!this.ctx)return;
-    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+  async fetchBuffer(file){
+    const base=import.meta.env?.BASE_URL??'./';
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000);
     try{
-      const response=await fetch(url,{signal:controller.signal});
-      if(response.ok)track.buffer=await this.ctx.decodeAudioData(await response.arrayBuffer());
-    }catch{track.buffer=null;}
-    finally{clearTimeout(timeout);}
+      const response=await fetch(base+'assets/audio/'+file,{signal:controller.signal});
+      if(!response.ok)throw Error('Audio unavailable');
+      const bytes=await response.arrayBuffer();
+      return await this.ctx.decodeAudioData(bytes);
+    }finally{clearTimeout(timeout);}
   }
   prepareBurgerLevels(){
     const buffer=this.chewingSample.buffer;
@@ -164,11 +117,9 @@ export class AudioManager {
       return Math.min(.4,.014/Math.max(rms,.001),.12/Math.max(peak,.001));
     });
   }
-  async loadMouthClips(url){
-    const sample={};
-    await this.loadTrackBuffer(sample,url);
-    if(!sample.buffer||!this.ctx)return;
-    const buffer=sample.buffer,rate=buffer.sampleRate;
+  loadMouthClips(buffer){
+    if(!buffer||!this.ctx)return;
+    const rate=buffer.sampleRate;
     const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i));
     const length=Math.floor(rate*.34),limit=Math.min(buffer.duration- .4,30);
     const candidates=[];
@@ -208,17 +159,12 @@ export class AudioManager {
     safeStorage.setItem('itacannon-volume',String(Math.round(this.volume*100)));
     if(this.master)this.master.gain.setTargetAtTime(this.enabled?this.volume:0,this.ctx.currentTime,.04);
     if(this.musicMaster)this.musicMaster.gain.setTargetAtTime(this.volume,this.ctx.currentTime,.04);
-    for(const track of Object.values(this.tracks))if(track.element&&!track.fadeTimer)track.element.volume=this.volume*track.level;
-    for(const voice of this.hitVoices)this.updateHitVoiceVolume(voice);
   }
   toggle(){
     this.enabled=!this.enabled;
     safeStorage.setItem('itacannon-effects',this.enabled?'on':'off');
     if(this.master)this.master.gain.setTargetAtTime(this.enabled?this.volume:0,this.ctx.currentTime,.05);
-    for(const [name,track] of Object.entries(this.tracks))if(track.element&&name!=='jazz')track.element.muted=!this.enabled;
-    for(const voice of this.hitVoices)voice.muted=!this.enabled;
-    if(this.enabled&&this.activeSpecial)this.pauseJazz();
-    else this.ensureJazz();
+    this.ensureMusic();
     return this.enabled;
   }
   toggleBackground(){
@@ -229,75 +175,17 @@ export class AudioManager {
     return this.backgroundEnabled;
   }
   recoverPlayback(){
-    if(!this.initializing)void this.init().catch(()=>{});
-    this.ensureJazz(true);
-    if(this.ctx&&this.ctx.state!=='running'&&this.ctx.state!=='closed'){
-      if(!this.contextRecovery){
-        try{
-          this.contextRecovery=Promise.resolve(this.ctx.resume())
-            .then(()=>{this.ensureSpecial();this.ensureJazz();}).catch(()=>{})
-            .finally(()=>{this.contextRecovery=null;});
-        }catch{}
-      }
-    }else{this.ensureSpecial();this.ensureJazz();}
-  }
-  backgroundPreloaded(){
-    const track=this.tracks.jazz;
-    if(track.buffer)return true;
-    const element=track.element;
-    try{
-      return !!(element&&Number.isFinite(element.duration)&&element.buffered.length&&
-        element.buffered.end(element.buffered.length-1)>=element.duration-.15);
-    }catch{return false;}
-  }
-  async preloadBackground(timeout=15000){
-    if(!this.backgroundEnabled||this.backgroundPreloaded())return true;
-    this.recoverPlayback();
-    const bytes=this.primeBytes('jazz');
-    return new Promise(resolve=>{
-      let done=false;
-      const finish=ready=>{if(done)return;done=true;clearInterval(poll);clearTimeout(timer);resolve(ready);};
-      const poll=setInterval(()=>{if(!this.backgroundEnabled||this.backgroundPreloaded())finish(true);},50);
-      const timer=setTimeout(()=>finish(this.backgroundPreloaded()),timeout);
-      void bytes.then(data=>{if(data)finish(true);});
-    });
+    if(!this.ctx)return;
+    if(this.ctx.state==='running'){this.ensureMusic();return;}
+    if(this.ctx.state==='closed')return;
+    // A resume requested before a gesture can remain pending indefinitely.
+    // Retry on each trusted interaction so pending requests cannot block it.
+    try{void this.ctx.resume().then(()=>this.ensureMusic()).catch(()=>{});}catch{}
   }
   maintainPlayback(){
-    if(!this.initializing)return;
-    const track=this.tracks.jazz,jazz=track.element;
-    if(this.backgroundEnabled&&(!this.activeSpecial||!this.enabled)&&jazz&&!track.source){
-      const time=jazz.currentTime;
-      this.jazzStalledChecks=!jazz.paused&&time===this.jazzLastTime?this.jazzStalledChecks+1:0;
-      this.jazzLastTime=time;
-      const startStuck=this.jazzStarting&&performance.now()-this.jazzStartAt>8000;
-      if((this.jazzStalledChecks>=3||jazz.error||startStuck)&&performance.now()>=this.jazzRepairAfter){
-        this.jazzStalledChecks=0;this.jazzLastTime=null;this.jazzAttempt++;
-        this.jazzStarting=null;this.jazzRepairAfter=performance.now()+15000;
-        jazz.pause();jazz.load();
-      }
-      this.ensureJazz();
-    }
-    if(this.contextWasRunning&&this.ctx&&this.ctx.state!=='running'&&this.ctx.state!=='closed'){
-      this.suspendedChecks++;
-      if(this.suspendedChecks>=2&&track.source){
-        this.pauseJazz();this.ensureJazz();
-      }
-      this.recoverPlayback();return;
-    }
-    this.suspendedChecks=0;
-    if(this.ctx?.state==='running'){
-      const time=this.ctx.currentTime;
-      this.stalledChecks=time===this.lastContextTime?this.stalledChecks+1:0;
-      this.lastContextTime=time;
-      if(this.stalledChecks>=2&&!this.contextRepair){
-        this.stalledChecks=0;
-        this.contextRepair=this.ctx.suspend().then(()=>this.ctx.resume())
-          .then(()=>{this.ensureSpecial();this.ensureJazz();})
-          .catch(()=>{}).finally(()=>{this.contextRepair=null;});
-        return;
-      }
-    }else if(this.ctx)return;
-    this.ensureSpecial();this.ensureJazz();
+    if(!this.ctx||!this.ready)return;
+    if(this.ctx.state==='running')this.ensureMusic();
+    else if(this.contextWasRunning)this.recoverPlayback();
   }
   tone(freq,duration,type='sine',gain=.2,when,endFreq,launchSound=false){
     if(!this.ctx||!this.master||!this.enabled)return;
@@ -528,147 +416,59 @@ export class AudioManager {
   playDiscoTrack(){return this.startSpecial('disco');}
   playLemonTrack(){return this.startSpecial('lemon');}
   startSpecial(name){
-    const pending=this.playTrack(name).catch(()=>false);
-    this.specialStarting=pending;
-    pending.finally(()=>{if(this.specialStarting===pending)this.specialStarting=null;});
-    return pending;
+    for(const special of ['lion','disco','lemon'])this.stopTrack(special);
+    this.activeSpecial=name;
+    if(this.enabled)this.pauseJazz();
+    this.ensureMusic();
   }
-  ensureSpecial(){
-    if(!this.activeSpecial||this.specialStarting)return;
-    const track=this.tracks[this.activeSpecial];
-    if(!track.source&&(!track.element||track.element.paused))this.startSpecial(this.activeSpecial);
+  ensureMusic(){
+    if(this.ctx?.state!=='running')return;
+    this.contextWasRunning=true;
+    if(this.activeSpecial&&this.enabled){
+      this.pauseJazz();
+      this.startBuffer(this.activeSpecial);
+    }else this.ensureJazz();
   }
-  stopLionTrack(){this.stopTrack('lion');this.ensureJazz();}
-  stopDiscoTrack(){this.stopTrack('disco');this.ensureJazz();}
-  stopLemonTrack(){this.stopTrack('lemon');this.ensureJazz();}
-  stopSpecialMusic(){for(const name of ['lion','disco','lemon'])this.stopTrack(name);this.ensureJazz();}
-  ensureJazz(retry=false){
-    const track=this.tracks.jazz;
-    const element=track.element;
-    if(track.source&&this.ctx?.state==='closed'){
-      try{track.source.stop();}catch{}
-      track.source=null;track.gain=null;track.offset=0;
-    }
-    if(!this.backgroundEnabled||(!this.initializing&&!this.jazzPrimed)||(this.activeSpecial&&this.enabled)||!element||track.source)return;
-    // A looping buffer avoids network stalls and media-element pauses during play.
-    if(this.ctx?.state==='running'&&this.musicMaster&&track.buffer){
-      let source,gain;
-      try{
-        source=this.ctx.createBufferSource();gain=this.ctx.createGain();
-        const t=this.ctx.currentTime;
-        source.buffer=track.buffer;source.loop=true;
-        gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(track.level,t+.08);
-        source.connect(gain);gain.connect(this.musicMaster);
-        const offset=(!element.paused?element.currentTime:(track.offset??0))%track.buffer.duration;
-        source.start(t,offset);
-        track.source=source;track.gain=gain;track.startedAt=t;track.offset=offset;
-        this.jazzAttempt++;this.jazzStarting=null;
-        source.onended=()=>{
-          source.disconnect();gain.disconnect();
-          if(track.source===source){track.source=null;track.gain=null;this.ensureJazz();}
-        };
-        element.pause();
-        return;
-      }catch{try{source?.disconnect();gain?.disconnect();}catch{}}
-    }
-    if(!element.paused||(this.jazzStarting&&!retry))return;
-    element.loop=true;element.muted=false;element.volume=this.volume*track.level;
-    const attempt=++this.jazzAttempt;
-    this.jazzStartAt=performance.now();
-    let playing;
-    try{playing=element.play();}catch{return;}
-    const starting=Promise.resolve(playing).then(()=>{
-      if(track.source||!this.backgroundEnabled||(this.activeSpecial&&this.enabled))element.pause();
-    }).catch(()=>{}).finally(()=>{if(this.jazzAttempt===attempt)this.jazzStarting=null;});
-    this.jazzStarting=starting;
+  startBuffer(name){
+    const track=this.tracks[name],ctx=this.ctx;
+    if(!track?.buffer||track.source||ctx?.state!=='running')return;
+    const source=ctx.createBufferSource(),gain=ctx.createGain(),t=ctx.currentTime;
+    source.buffer=track.buffer;source.loop=true;
+    gain.gain.setValueAtTime(0,t);
+    gain.gain.linearRampToValueAtTime(track.level,t+.08);
+    source.connect(gain);gain.connect(name==='jazz'?this.musicMaster:this.master);
+    const offset=(track.offset??0)%track.buffer.duration;
+    source.start(t,offset);
+    track.source=source;track.gain=gain;track.startedAt=t;
+    source.onended=()=>{
+      source.disconnect();gain.disconnect();
+      if(track.source===source){track.source=null;track.gain=null;this.ensureMusic();}
+    };
+  }
+  ensureJazz(){
+    if(this.backgroundEnabled&&(!this.activeSpecial||!this.enabled))this.startBuffer('jazz');
   }
   pauseJazz(){
     const track=this.tracks.jazz;
-    this.jazzAttempt++;this.jazzStarting=null;this.jazzLastTime=null;this.jazzStalledChecks=0;
-    track.token=(track.token??0)+1;
-    if(track.source&&this.ctx){
-      track.offset=((track.offset??0)+Math.max(0,this.ctx.currentTime-track.startedAt))%track.buffer.duration;
-      const source=track.source;
-      track.source=null;track.gain=null;
-      try{source.stop();}catch{}
-    }else if(track.element&&Number.isFinite(track.element.currentTime)){
-      track.offset=track.element.currentTime;
-    }
-    if(track.element)track.element.pause();
+    if(!track.source)return;
+    track.offset=((track.offset??0)+Math.max(0,this.ctx.currentTime-track.startedAt))%track.buffer.duration;
+    this.stopTrack('jazz',false);
   }
-  async playTrack(name){
-    if(name==='jazz'&&(!this.backgroundEnabled||(this.activeSpecial&&this.enabled)))return false;
-    if(name!=='jazz'){
-      for(const special of ['lion','disco','lemon'])this.stopTrack(special);
-      this.activeSpecial=name;
-      if(this.enabled)this.pauseJazz();
-      else this.ensureJazz();
-    }
-    const track=this.tracks[name],token=++track.token;
-    if(this.ctx&&this.ctx.state!=='running'&&this.ctx.state!=='closed'){
-      try{void this.ctx.resume().then(()=>this.ensureSpecial()).catch(()=>{});}catch{}
-    }
-    if(token!==track.token||(name==='jazz'&&this.activeSpecial&&this.enabled))return false;
-    if(this.ctx?.state==='running'&&track.buffer){
-      const source=this.ctx.createBufferSource(),gain=this.ctx.createGain(),t=this.ctx.currentTime;
-      source.buffer=track.buffer;source.loop=true;
-      gain.gain.setValueAtTime(.0001,t);gain.gain.linearRampToValueAtTime(track.level,t+.15);
-      source.connect(gain);gain.connect(name==='jazz'?this.musicMaster:this.master);
-      track.source=source;track.gain=gain;
-      source.onended=()=>{
-        const wasCurrent=track.source===source;
-        if(wasCurrent){track.source=null;track.gain=null;}
-        source.disconnect();gain.disconnect();
-        if(wasCurrent){
-          if(name==='jazz')this.ensureJazz();
-          else this.ensureSpecial();
-        }
-      };
-      if(name==='jazz'){
-        track.startedAt=t;source.start(t,track.offset??0);
-      }else source.start();
-      return true;
-    }
-    if(!track.element)return false;
-    try{
-      if(name!=='jazz'&&track.element.readyState>0)track.element.currentTime=0;
-      track.element.volume=this.volume*track.level;
-      track.element.loop=true;
-      await track.element.play();
-      if(token!==track.token){
-        if(name==='jazz'&&(!this.backgroundEnabled||(this.activeSpecial&&this.enabled)))track.element.pause();
-        return false;
-      }
-      return true;
-    }catch{return false;}
-  }
-  stopTrack(name,immediate=true){
-    const track=this.tracks[name];
+  stopLionTrack(){this.stopTrack('lion');this.ensureMusic();}
+  stopDiscoTrack(){this.stopTrack('disco');this.ensureMusic();}
+  stopLemonTrack(){this.stopTrack('lemon');this.ensureMusic();}
+  stopSpecialMusic(){for(const name of ['lion','disco','lemon'])this.stopTrack(name);this.ensureMusic();}
+  stopTrack(name,reset=true){
+    const track=this.tracks[name],source=track.source,gain=track.gain;
     if(this.activeSpecial===name)this.activeSpecial=null;
-    track.token=(track.token??0)+1;
-    const source=track.source,gain=track.gain,t=this.ctx?.currentTime??0;
     track.source=null;track.gain=null;
-    if(source){
-      try{
-        gain.gain.cancelScheduledValues(t);
-        if(immediate){gain.gain.setValueAtTime(0,t);source.stop(t);}
-        else{gain.gain.setTargetAtTime(0,t,.07);source.stop(t+.35);}
-      }catch{try{source.stop();}catch{}}
-    }
-    if(track.fadeTimer){clearInterval(track.fadeTimer);track.fadeTimer=null;}
-    const element=track.element;
-    if(!element)return;
-    if(immediate){element.pause();if(element.readyState>0)element.currentTime=0;element.volume=this.volume*track.level;}
-    else if(!element.paused){
-      const initial=element.volume,start=performance.now();
-      track.fadeTimer=setInterval(()=>{
-        const progress=Math.min(1,(performance.now()-start)/420);
-        element.volume=initial*(1-progress);
-        if(progress>=1){
-          clearInterval(track.fadeTimer);track.fadeTimer=null;
-          element.pause();if(element.readyState>0)element.currentTime=0;element.volume=this.volume*track.level;
-        }
-      },30);
-    }
+    if(reset)track.offset=0;
+    if(!source)return;
+    const t=this.ctx.currentTime;
+    try{
+      gain.gain.cancelScheduledValues(t);
+      gain.gain.setTargetAtTime(0,t,.025);
+      source.stop(t+.13);
+    }catch{try{source.stop();}catch{}}
   }
 }
