@@ -51,14 +51,7 @@ export class GameModel {
     this.player.vy+=2.1*boost; this.player.vx+=2.55*boost; this.energy=Math.max(0,this.energy-FLAP_COST); this.flap=boost;this.flapStrength=boost;
     return true;
   }
-  flapRegenSeconds(){
-    const chain=Math.max(0,this.combo-1);
-    const rate=1+.5*Math.min(chain,5)+1.75*(1-Math.exp(-Math.max(0,chain-5)/6));
-    return FLAP_REGEN_SECONDS/rate;
-  }
-  comboFlapReward(){
-    return this.combo<2?0:Math.min(4,Math.ceil((this.combo-1)/2));
-  }
+  flapRegenSeconds(){return FLAP_REGEN_SECONDS;}
   restoreFlaps(count){
     const available=Math.max(0,Math.floor((100-this.energy+1e-8)/FLAP_COST));
     const restored=Math.min(count,available);
@@ -142,7 +135,6 @@ export class GameModel {
       if(dist<1.8&&Math.abs(p.z-c.z)<1.35){
         c.hit=true;c.hitAt=this.elapsed;c.hitAtTotal=this.totalTime;c.respawnAt=this.totalTime+.72;this.bounces++;this.combo++;this.maxCombo=Math.max(this.maxCombo,this.combo);this.creatorHits++;
         this.groundContacts=0;
-        const restoredFlaps=this.restoreFlaps(this.comboFlapReward());
         const nlen=Math.max(.001,dist),nx=dx/nlen,ny=dy/nlen;
         const dot=p.vx*nx+p.vy*ny, restitution=c.profile.bounce;
         if(dot<0){p.vx-=(1+restitution)*dot*nx;p.vy-=(1+restitution)*dot*ny;}
@@ -153,7 +145,7 @@ export class GameModel {
         if(comboBoost){p.vx+=comboBoost*2.1;p.vy+=comboBoost*.65;}
         p.vy=Math.min(15,p.vy);
         p.x+=nx*.3;p.y+=ny*.3;
-        this.score+=250+this.combo*90+comboBoost*150;this.creatorEvents.push({type:'creator',creator:c.profile,x:c.x,y:c.y,combo:this.combo,comboBoost,restoredFlaps});
+        this.score+=250+this.combo*90+comboBoost*150;this.creatorEvents.push({type:'creator',creator:c.profile,x:c.x,y:c.y,combo:this.combo,comboBoost});
       }
     }
     for(const item of this.items){

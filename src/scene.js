@@ -639,7 +639,7 @@ function makeCannon(){
     rail.rotation.z=-.08;root.add(rail);
     const upright=softMesh(.34,.59,.20,darkMetal,.03,1.02,side*.88,.09);
     root.add(upright);
-    const bearing=mesh(new THREE.CylinderGeometry(.145,.145,.20,28),gold,.03,1.25,side*.87);
+    const bearing=mesh(new THREE.CylinderGeometry(.19,.19,.23,24),gold,.03,1.25,side*.88);
     bearing.rotation.x=Math.PI/2;root.add(bearing);
   }
   const crossbeam=softMesh(.38,.24,1.85,wood,.94,.39,0,.08);root.add(crossbeam);
@@ -648,7 +648,7 @@ function makeCannon(){
   }
   const wheels=[];
   for(const s of [-1,1]){
-    const wheelRig=new THREE.Group();wheelRig.position.set(-.78,.72,s*1.10);root.add(wheelRig);wheels.push(wheelRig);
+    const wheelRig=new THREE.Group();wheelRig.position.set(-.28,.72,s*1.10);root.add(wheelRig);wheels.push(wheelRig);
     const wheel=mesh(new THREE.CylinderGeometry(.68,.68,.22,40),darkMetal);wheel.rotation.x=Math.PI/2;wheelRig.add(wheel);
     const hub=mesh(new THREE.CylinderGeometry(.19,.19,.25,24),gold,0,0,s*.035);hub.rotation.x=Math.PI/2;wheelRig.add(hub);
     for(let i=0;i<8;i++){const spoke=mesh(new THREE.BoxGeometry(.075,.47,.06),metal,0,0,s*.12);spoke.rotation.z=i*Math.PI/4;wheelRig.add(spoke);}
