@@ -134,7 +134,8 @@ function updateHud(){
   $('energy-wrap').title='Un flap ogni '+game.flapRegenSeconds().toFixed(1)+' secondi. I flap recuperati danno il '+flapBonus+'% di spinta in più.';
   if(game.state==='aim')$('action-button').firstChild.textContent='SPARA';
 }
-function doAction(){
+function doAction(event){
+  if(!event?.isTrusted)return;
   if(screen==='home'){startGame();return;}
   if(screen!=='playing')return;
   audio.recoverPlayback();const result=game.action();
@@ -185,8 +186,9 @@ function drainEvents(){
 function actOnKey(event){
   if(event.defaultPrevented||event.isComposing)return;
   if(event.code==='Space'){
+    if(event.repeat){event.preventDefault();return;}
     if(event.target instanceof Element&&event.target.closest('button,a,input,select,textarea,[contenteditable]'))return;
-    event.preventDefault();if(spaceLock)return;spaceLock=true;doAction();
+    event.preventDefault();if(spaceLock)return;spaceLock=true;doAction(event);
   }
   if(event.code==='Escape'){event.preventDefault();if(screen==='playing'||screen==='pause')togglePause();else if(['characters','settings','credits','achievements'].includes(screen))showScreen('home');}
   if(event.code==='KeyR'&&screen==='over'&&game.state==='over')startGame();
@@ -194,7 +196,10 @@ function actOnKey(event){
 window.addEventListener('pointerdown',()=>audio.recoverPlayback());
 window.addEventListener('pointerup',event=>{if(event.pointerType==='touch')audio.recoverPlayback();});
 window.addEventListener('keydown',()=>audio.recoverPlayback());
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&audio.initializing)audio.recoverPlayback();});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)audio.stopLaunchSound();
+  else if(audio.initializing)audio.recoverPlayback();
+});
 window.addEventListener('pageshow',()=>{if(audio.initializing)audio.recoverPlayback();});
 setInterval(()=>{if(!document.hidden)audio.maintainPlayback();},2000);
 window.addEventListener('keydown',actOnKey);window.addEventListener('keyup',e=>{if(e.code==='Space')spaceLock=false;});
@@ -204,7 +209,7 @@ $('game').addEventListener('pointerdown',event=>{
   if(screen!=='playing'||!event.isPrimary||event.button!==0)return;
   if(!(event.target instanceof Element)||event.target.closest('button,a,input,select,textarea,[contenteditable],.panel-screen,.modal-screen'))return;
   if(event.pointerType==='touch'&&event.cancelable)event.preventDefault();
-  doAction();
+  doAction(event);
 },{passive:false});
 document.querySelectorAll('[data-panel]').forEach(button=>button.addEventListener('click',()=>openPanel(button.dataset.panel)));
 document.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>showScreen('home')));
@@ -220,6 +225,7 @@ let prev=performance.now();
 function frame(now){
   const dt=Math.min(.05,(now-prev)/1000);prev=now;
   game.update(dt);drainEvents();
+  if((screen!=='playing'||game.state!=='flight')&&audio.launchSources.size)audio.stopLaunchSound();
   if(screen==='playing')queueAchievements(achievements.checkDistance(game.distance));
   pumpAchievementBanner();
   if(screen==='playing'||screen==='pause')updateHud();

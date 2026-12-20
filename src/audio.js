@@ -31,6 +31,8 @@ export class AudioManager {
       'dario-moccia':{file:'dario-moccia-hit-v2.mp3'}
     };
     this.hitVoices=new Set();
+    this.launchSources=new Map();
+    this.launchStopTimer=0;
     this.activeSpecial=null;
     this.jazzStarting=null;
     this.jazzLastTime=null;
@@ -55,6 +57,7 @@ export class AudioManager {
         this.master.connect(this.ctx.destination);
         this.ctx.addEventListener('statechange',()=>{
           if(this.ctx.state==='running'){this.contextWasRunning=true;this.ensureJazz();}
+          else this.stopLaunchSound();
         });
         this.contextWasRunning=this.ctx.state==='running';
       }
@@ -215,7 +218,7 @@ export class AudioManager {
     }else if(this.ctx)return;
     this.ensureSpecial();this.ensureJazz();
   }
-  tone(freq,duration,type='sine',gain=.2,when,endFreq){
+  tone(freq,duration,type='sine',gain=.2,when,endFreq,launchSound=false){
     if(!this.ctx||!this.master||!this.enabled)return;
     const t=when??this.ctx.currentTime,osc=this.ctx.createOscillator(),amp=this.ctx.createGain();
     osc.type=type;
@@ -225,11 +228,31 @@ export class AudioManager {
     amp.gain.exponentialRampToValueAtTime(gain,t+.015);
     amp.gain.exponentialRampToValueAtTime(.0001,t+duration);
     osc.connect(amp);amp.connect(this.master);
-    osc.onended=()=>{osc.disconnect();amp.disconnect();};
+    if(launchSound)this.trackLaunchSource(osc,amp);
+    else osc.onended=()=>{osc.disconnect();amp.disconnect();};
     osc.start(t);osc.stop(t+duration+.03);
   }
+  trackLaunchSource(source,...nodes){
+    this.launchSources.set(source,nodes);
+    source.onended=()=>{
+      this.launchSources.delete(source);
+      source.disconnect();for(const node of nodes)node.disconnect();
+      if(!this.launchSources.size){clearTimeout(this.launchStopTimer);this.launchStopTimer=0;}
+    };
+  }
+  stopLaunchSound(){
+    clearTimeout(this.launchStopTimer);this.launchStopTimer=0;
+    for(const [source,nodes] of this.launchSources){
+      source.onended=null;
+      try{source.stop();}catch{}
+      try{source.disconnect();for(const node of nodes)node.disconnect();}catch{}
+    }
+    this.launchSources.clear();
+  }
   launch(){
-    if(!this.ctx||!this.enabled)return;
+    // Never queue a blast on a suspended clock for later playback.
+    if(this.ctx?.state!=='running'||!this.master||!this.enabled)return;
+    this.stopLaunchSound();
     const t=this.ctx.currentTime,ctx=this.ctx;
     if(!this.launchNoise){
       const length=Math.floor(ctx.sampleRate*.8);
@@ -251,13 +274,15 @@ export class AudioManager {
       amp.gain.exponentialRampToValueAtTime(level,t+attack);
       amp.gain.exponentialRampToValueAtTime(.0001,t+duration);
       source.connect(filter);filter.connect(amp);amp.connect(this.master);
-      source.onended=()=>{source.disconnect();filter.disconnect();amp.disconnect();};
+      this.trackLaunchSource(source,filter,amp);
       source.start(t);source.stop(t+duration+.01);
     };
     noiseLayer('lowpass',1600,75,.78,.40,.008);
     noiseLayer('highpass',2600,900,.095,.17,.002);
-    this.tone(92,.62,'sine',.29,t,29);
-    this.tone(290,.13,'triangle',.10,t,58);
+    this.tone(92,.62,'sine',.29,t,29,true);
+    this.tone(290,.13,'triangle',.10,t,58,true);
+    // Bound the effect to wall time even if the audio clock stalls.
+    this.launchStopTimer=setTimeout(()=>this.stopLaunchSound(),950);
   }
   flap(){this.tone(600,.09,'triangle',.045,undefined,260);}
   comboChime(count){

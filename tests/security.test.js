@@ -44,6 +44,25 @@ test('Laziale unlocks once when the poop is collected and survives reload',()=>{
   assert.deepEqual(restored.onEvent({type:'item',item:'poop'}),[]);
 });
 
+test('Launch audio is never queued on a suspended clock and can be cancelled',()=>{
+  const audio=new AudioManager();
+  let created=0,stopped=0,disconnected=0;
+  const param=()=>({value:0,setValueAtTime(){},exponentialRampToValueAtTime(){}});
+  const node=()=>({gain:param(),frequency:param(),Q:param(),connect(){},disconnect(){disconnected++;}});
+  const source=()=>({...node(),start(){},stop(){stopped++;}});
+  const context={state:'suspended',currentTime:0,sampleRate:100,
+    createBuffer(){created++;return {getChannelData:()=>new Float32Array(80)};},
+    createBufferSource:source,createBiquadFilter:node,createGain:node,createOscillator:source};
+  audio.ctx=context;audio.master=node();
+  audio.launch();
+  assert.equal(created,0);assert.equal(audio.launchSources.size,0);
+  context.state='running';audio.launch();
+  assert.equal(created,1);assert.equal(audio.launchSources.size,4);
+  audio.stopLaunchSound();
+  assert.equal(audio.launchSources.size,0);assert.equal(audio.launchStopTimer,0);
+  assert.ok(stopped>=4&&disconnected>=4);
+});
+
 test('Runtime source has no HTML injection or code execution sinks',()=>{
   for(const name of readdirSync(new URL('../src/',import.meta.url)).filter(n=>n.endsWith('.js'))){
     const source=readFileSync(new URL('../src/'+name,import.meta.url),'utf8');

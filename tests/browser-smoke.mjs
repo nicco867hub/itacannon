@@ -59,19 +59,41 @@ try{
     if(result.exceptionDetails)throw Error(result.exceptionDetails.text);
     return result.result.value;
   };
+  const clickElement=async selector=>{
+    const point=await evaluate(`(()=>{const r=document.querySelector('${selector}').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...point});
+    await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...point});
+  };
   await send('Page.enable');await send('Runtime.enable');await send('Network.enable');
   await send('Page.addScriptToEvaluateOnNewDocument',{source:
-    "window.__csp=[];document.addEventListener('securitypolicyviolation',e=>window.__csp.push(e.violatedDirective));"});
+    `window.__csp=[];window.__launchNoiseStarts=0;
+    document.addEventListener('securitypolicyviolation',e=>window.__csp.push(e.violatedDirective));
+    if(window.AudioBufferSourceNode){
+      const start=AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start=function(...args){
+        if(this.buffer&&Math.abs(this.buffer.duration-.8)<.002)window.__launchNoiseStarts++;
+        return start.apply(this,args);
+      };
+    }`});
   await send('Page.navigate',{url:origin+'/itacannon/'});
   await until(()=>evaluate("document.querySelector('#achievement-list')?.children.length > 0"),'menu inizializzato');
   await evaluate("document.querySelector('[data-panel=achievements]').click()");
   assert.equal(await evaluate("document.querySelector('#achievements-screen').classList.contains('visible')"),true);
-  await evaluate("document.querySelector('#achievements-screen [data-close]').click();document.querySelector('#play-button').click()");
+  await evaluate("document.querySelector('#achievements-screen [data-close]').click()");
+  await delay(1000);
+  assert.equal(await evaluate('window.__launchNoiseStarts'),0,'Nessun cannone nel menu');
+  await clickElement('#play-button');
   await until(()=>evaluate("!document.querySelector('#loading-screen').classList.contains('visible') && !document.querySelector('#hud').classList.contains('hidden')"),'avvio');
   await evaluate("document.querySelector('#action-button').click()");
+  assert.equal(await evaluate("document.querySelector('#action-button').classList.contains('hidden')"),false,'Click sintetico ignorato');
+  await delay(1100);
+  assert.equal(await evaluate('window.__launchNoiseStarts'),0,'Nessun cannone durante la mira');
+  await clickElement('#action-button');
+  await until(()=>evaluate('window.__launchNoiseStarts===2'),'suono del lancio');
   await send('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space'});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space'});
   await delay(800);
+  assert.equal(await evaluate('window.__launchNoiseStarts'),2,'Un solo suono per lancio');
   violations.push(...await evaluate('window.__csp'));
   assert.deepEqual(violations,[],'Violazioni CSP');
   assert.deepEqual(exceptions,[],'Eccezioni JavaScript');
