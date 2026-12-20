@@ -90,19 +90,22 @@ export class AudioManager {
         await this.loadTrackBuffer(effect,url);
         onProgress(++this.loadedTracks,total);
       });
-      this.initializing=Promise.all([...musicLoads,chewingLoad,mouthLoad,...hitLoads]);
+      this.initializing=Promise.allSettled([...musicLoads,chewingLoad,mouthLoad,...hitLoads]);
     }
-    if(this.ctx?.state==='suspended'){try{await this.ctx.resume();}catch{}}
+    if(this.ctx?.state==='suspended'){try{void this.ctx.resume().catch(()=>{});}catch{}}
+    this.ensureJazz();
     await this.initializing;
     onProgress(total,total);
     this.ensureJazz();
   }
   async loadTrackBuffer(track,url){
     if(!this.ctx)return;
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
     try{
-      const response=await fetch(url);
+      const response=await fetch(url,{signal:controller.signal});
       if(response.ok)track.buffer=await this.ctx.decodeAudioData(await response.arrayBuffer());
     }catch{track.buffer=null;}
+    finally{clearTimeout(timeout);}
   }
   prepareBurgerLevels(){
     const buffer=this.chewingSample.buffer;

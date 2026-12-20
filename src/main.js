@@ -107,9 +107,17 @@ async function startGame(){
   for(const el of Object.values(screens))el.classList.remove('visible');
   screens.loading.classList.add('visible');
   $('load-progress').style.width='0%';$('load-count').textContent='0 / 7 AUDIO';
+  let audioWaitTimer;
   try{
-    await audio.init((loaded,total)=>{$('load-progress').style.width=(loaded/total*100)+'%';$('load-count').textContent=loaded+' / '+total+' AUDIO';});
+    const loadingAudio=audio.init((loaded,total)=>{
+      if(screen!=='loading')return;
+      $('load-progress').style.width=(loaded/total*100)+'%';$('load-count').textContent=loaded+' / '+total+' AUDIO';
+    });
+    // Audio can continue loading during play, even on a slow connection.
+    await Promise.race([loadingAudio,new Promise(resolve=>{audioWaitTimer=setTimeout(resolve,1500);})]);
+    void loadingAudio.catch(()=>{});
   }catch{notify('Avvio in modalità audio ridotta');}
+  finally{clearTimeout(audioWaitTimer);}
   screen='playing';
   $('game').classList.add('is-playing');
   updateTopButtons();

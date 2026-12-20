@@ -166,6 +166,15 @@ try{
   await until(()=>evaluate("window.__storageBlockedTest && document.querySelector('#achievement-list')?.children.length > 0"),'storage bloccato');
   assert.deepEqual(await evaluate('window.__csp'),[]);
   assert.deepEqual(exceptions,[]);
+  // A stalled audio download must never prevent starting a run.
+  await send('Page.addScriptToEvaluateOnNewDocument',{source:
+    "window.__audioStalledTest=true;const originalFetch=window.fetch;window.fetch=(url,...args)=>String(url).includes('assets/audio/')?new Promise(()=>{}):originalFetch(url,...args);"});
+  await send('Page.reload');
+  await until(()=>evaluate("window.__audioStalledTest && document.querySelector('#achievement-list')?.children.length > 0"),'menu con audio bloccato');
+  await tapElement('#play-button');
+  await until(()=>evaluate("!document.querySelector('#hud').classList.contains('hidden')"),'avvio con audio bloccato');
+  await tap(512,384);
+  await until(()=>evaluate("document.querySelector('#action-button').classList.contains('hidden')"),'lancio con audio bloccato');
   console.log('Test desktop e touch mobile superati, nessuna richiesta esterna o violazione CSP.');
 }catch(error){
   console.error(error);throw error;

@@ -5,6 +5,12 @@ import { safeStorage, boundedNumber } from '../src/storage.js';
 import { GameModel } from '../src/game.js';
 import { AudioManager } from '../src/audio.js';
 import { AchievementManager } from '../src/achievements.js';
+import { entryAssets } from '../scripts/retain-pages-assets.mjs';
+
+test('Published entry assets are restricted to local hashed bundles',()=>{
+  assert.deepEqual(entryAssets('<script src="./assets/index-abc_1.js"></script><link href="./assets/index-def.css"><script src="../evil.js"></script><link href="https://example.com/assets/index-xyz.css">'),
+    ['assets/index-abc_1.js','assets/index-def.css']);
+});
 
 test('Storage unavailable or full does not prevent play',()=>{
   const descriptor=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
