@@ -14,7 +14,9 @@ const achievementQueue=[];let achievementTimer=0;
 let comboTimer=0;
 const comboColors=['#55dcff','#6bf6a2','#d3f36b','#ffd166','#ff9a57','#ff648c','#e381ff','#a18bff','#63a8ff'];
 function hideCombo(){
-  clearTimeout(comboTimer);comboTimer=0;$('combo-indicator').classList.add('hidden');
+  clearTimeout(comboTimer);comboTimer=0;
+  const panel=$('combo-indicator');
+  panel.classList.remove('is-visible','combo-pop');panel.setAttribute('aria-hidden','true');
 }
 function showCombo(count){
   if(count<2)return;
@@ -22,9 +24,9 @@ function showCombo(count){
   const color=comboColors[count-2]||'hsl('+Math.round((count*137.508)%360)+' 85% 70%)';
   panel.style.setProperty('--combo-color',color);
   $('combo-count').textContent='×'+count;
-  panel.classList.remove('hidden','combo-pop');
+  panel.classList.remove('combo-pop');
   void panel.offsetWidth;
-  panel.classList.add('combo-pop');
+  panel.classList.add('is-visible','combo-pop');panel.setAttribute('aria-hidden','false');
   clearTimeout(comboTimer);comboTimer=setTimeout(hideCombo,1050);
 }
 
@@ -186,7 +188,7 @@ function frame(now){
   if(screen==='playing'){
     const aiming=game.state==='aim',flying=game.state==='flight';
     $('action-button').classList.toggle('hidden',!aiming);
-    if(!flying||game.combo<2)hideCombo();
+    if((!flying||game.combo<2)&&comboTimer)hideCombo();
     if(aiming)$('action-button').firstChild.textContent='SPARA';
   }
   const mode=screen==='playing'||screen==='pause'||screen==='over'?'game':screen==='characters'?'gallery':'menu';

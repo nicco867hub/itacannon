@@ -240,18 +240,22 @@ export class AudioManager {
         samples[i]=.58*white+.72*low;
       }
     }
-    const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),amp=ctx.createGain();
-    source.buffer=this.launchNoise;filter.type='lowpass';filter.Q.value=.7;
-    filter.frequency.setValueAtTime(1900,t);
-    filter.frequency.exponentialRampToValueAtTime(110,t+.65);
-    amp.gain.setValueAtTime(.0001,t);
-    amp.gain.exponentialRampToValueAtTime(.38,t+.008);
-    amp.gain.exponentialRampToValueAtTime(.0001,t+.75);
-    source.connect(filter);filter.connect(amp);amp.connect(this.master);
-    source.onended=()=>{source.disconnect();filter.disconnect();amp.disconnect();};
-    source.start(t);source.stop(t+.8);
-    this.tone(108,.48,'sine',.25,t,32);
-    this.tone(310,.12,'triangle',.1,t,65);
+    const noiseLayer=(type,frequency,endFrequency,duration,level,attack)=>{
+      const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),amp=ctx.createGain();
+      source.buffer=this.launchNoise;filter.type=type;filter.Q.value=.7;
+      filter.frequency.setValueAtTime(frequency,t);
+      filter.frequency.exponentialRampToValueAtTime(endFrequency,t+duration*.85);
+      amp.gain.setValueAtTime(.0001,t);
+      amp.gain.exponentialRampToValueAtTime(level,t+attack);
+      amp.gain.exponentialRampToValueAtTime(.0001,t+duration);
+      source.connect(filter);filter.connect(amp);amp.connect(this.master);
+      source.onended=()=>{source.disconnect();filter.disconnect();amp.disconnect();};
+      source.start(t);source.stop(t+duration+.01);
+    };
+    noiseLayer('lowpass',1600,75,.78,.40,.008);
+    noiseLayer('highpass',2600,900,.095,.17,.002);
+    this.tone(92,.62,'sine',.29,t,29);
+    this.tone(290,.13,'triangle',.10,t,58);
   }
   flap(){this.tone(600,.09,'triangle',.045,undefined,260);}
   comboChime(count){

@@ -40,6 +40,22 @@ export function flightArmMotion(t,side,fall,flap,bodyLag){
   };
 }
 const armDown=new THREE.Vector3(0,-1,0);
+// The hands reach forward, sweep outward and back, then recover beneath the chest.
+export function frogStroke(progress,side){
+  const sign=side===0?-1:1;
+  const directions=[
+    v(sign*.48,.72,.50),v(sign*.96,.12,.28),
+    v(sign*.72,-.63,.28),v(sign*.48,-.38,.79)
+  ];
+  const phase=THREE.MathUtils.clamp(progress,0,1)*4;
+  const index=Math.min(3,Math.floor(phase)),fraction=phase-index;
+  const blend=fraction*fraction*(3-2*fraction);
+  const direction=directions[index].lerp(directions[(index+1)%4],blend).normalize();
+  const shoulder=new THREE.Quaternion().setFromUnitVectors(armDown,direction);
+  const recovery=Math.sin(Math.PI*THREE.MathUtils.clamp(progress,0,1));
+  const elbow=new THREE.Quaternion().setFromEuler(new THREE.Euler(-.18-recovery*.48,0,-sign*recovery*.24));
+  return {shoulder,elbow,weight:THREE.MathUtils.smoothstep(progress,0,.18)*(1-THREE.MathUtils.smoothstep(progress,.80,1)),kick:recovery*recovery};
+}
 function reachHand(shoulder,elbow,target,side){
   const start=shoulder.position,aim=target.clone().sub(start),distance=aim.length();
   aim.normalize();
@@ -623,7 +639,7 @@ function makeCannon(){
     rail.rotation.z=-.08;root.add(rail);
     const upright=softMesh(.34,.59,.20,darkMetal,.03,1.02,side*.88,.09);
     root.add(upright);
-    const bearing=mesh(new THREE.CylinderGeometry(.19,.19,.23,24),gold,.03,1.25,side*.88);
+    const bearing=mesh(new THREE.CylinderGeometry(.145,.145,.20,28),gold,.03,1.25,side*.87);
     bearing.rotation.x=Math.PI/2;root.add(bearing);
   }
   const crossbeam=softMesh(.38,.24,1.85,wood,.94,.39,0,.08);root.add(crossbeam);
@@ -632,7 +648,7 @@ function makeCannon(){
   }
   const wheels=[];
   for(const s of [-1,1]){
-    const wheelRig=new THREE.Group();wheelRig.position.set(-.28,.72,s*1.10);root.add(wheelRig);wheels.push(wheelRig);
+    const wheelRig=new THREE.Group();wheelRig.position.set(-.78,.72,s*1.10);root.add(wheelRig);wheels.push(wheelRig);
     const wheel=mesh(new THREE.CylinderGeometry(.68,.68,.22,40),darkMetal);wheel.rotation.x=Math.PI/2;wheelRig.add(wheel);
     const hub=mesh(new THREE.CylinderGeometry(.19,.19,.25,24),gold,0,0,s*.035);hub.rotation.x=Math.PI/2;wheelRig.add(hub);
     for(let i=0;i<8;i++){const spoke=mesh(new THREE.BoxGeometry(.075,.47,.06),metal,0,0,s*.12);spoke.rotation.z=i*Math.PI/4;wheelRig.add(spoke);}
@@ -658,6 +674,7 @@ export class WorldView {
     this.camera=new THREE.PerspectiveCamera(36,1,.1,1600);this.camera.position.set(0,8,32);this.camera.lookAt(0,8,0);this.scene.add(this.camera);
     this.world=new THREE.Group();this.scene.add(this.world);
     this.skyDome=makeSkyDome();this.camera.add(this.skyDome);
+    this.flightArmQuaternions=[new THREE.Quaternion(),new THREE.Quaternion()];this.flightArmsActive=false;
     this.hitEffects=[];this.particles=[];this.itemViews=[];this.reduced=false;this.discoSky=new THREE.Color();this.discoFog=new THREE.Color();this.discoGround=new THREE.Color();this.discoVisualFade=0;this.discoResetTimer=0;
     this.shrubSeed=0;
     this.setupLights();this.setupLandscape();this.cannon=makeCannon();this.world.add(this.cannon);
@@ -845,6 +862,7 @@ export class WorldView {
       const boot=this.player.userData.boots[i];
       boot.position.set(0,-.63,.02);boot.rotation.set(0,boot.userData.side*.06,0);
     }
+    if(!(mode==='game'&&['flight','paused','over'].includes(game.state)))this.flightArmsActive=false;
     if(mode==='game'&&(game.state==='flight'||game.state==='paused'||game.state==='over')){
       this.player.position.set(p.x,p.y,this.cannon.position.z);
       const pathAngle=Math.atan2(p.vy,p.vx),bodyLag=Math.atan2(Math.sin(pathAngle-p.rotation),Math.cos(pathAngle-p.rotation));
@@ -855,14 +873,25 @@ export class WorldView {
       this.player.scale.setScalar(1.05);
       pose.armPivots[0].position.z=.06;pose.armPivots[1].position.z=.06;
       pose.armPivots[0].scale.y=1;pose.armPivots[1].scale.y=1;
+      const strokeProgress=flap>0?THREE.MathUtils.clamp(1-flap/(game.flapStrength||1),0,1):1;
+      const strokeWeight=THREE.MathUtils.smoothstep(strokeProgress,0,.18)*(1-THREE.MathUtils.smoothstep(strokeProgress,.80,1));
+      const kick=Math.sin(Math.PI*strokeProgress)**2;
       for(let side=0;side<2;side++){
-        const motion=flightArmMotion(t,side,fall,flap,bodyLag);
-        pose.armPivots[side].rotation.set(motion.x,motion.y,motion.z);
-        pose.forearms[side].rotation.set(motion.elbowX,0,motion.elbowZ);
-
+        const motion=flightArmMotion(t,side,fall,flap,bodyLag),stroke=frogStroke(strokeProgress,side);
+        const shoulder=new THREE.Quaternion().setFromEuler(new THREE.Euler(motion.x,motion.y,motion.z));
+        const elbow=new THREE.Quaternion().setFromEuler(new THREE.Euler(motion.elbowX,0,motion.elbowZ));
+        shoulder.slerp(stroke.shoulder,strokeWeight);elbow.slerp(stroke.elbow,strokeWeight);
+        const smooth=1-Math.exp(-Math.max(0,dt)*32);
+        if(this.flightArmsActive)this.flightArmQuaternions[side].slerp(shoulder,smooth);
+        else this.flightArmQuaternions[side].copy(shoulder);
+        pose.armPivots[side].quaternion.copy(this.flightArmQuaternions[side]);
+        pose.forearms[side].quaternion.copy(elbow);
       }
-      pose.legs[0].rotation.z=-.35+bodyLag*.28+Math.sin(game.elapsed*5+p.spin)*.25;pose.legs[1].rotation.z=.35+bodyLag*.28-Math.sin(game.elapsed*5+p.spin)*.25;
-      for(const boot of pose.boots)boot.rotation.x=.35+fall*.15;
+      this.flightArmsActive=true;
+      pose.legs[0].rotation.z=-.35+bodyLag*.28+Math.sin(game.elapsed*5+p.spin)*.25-kick*.55;
+      pose.legs[1].rotation.z=.35+bodyLag*.28-Math.sin(game.elapsed*5+p.spin)*.25+kick*.55;
+      for(const leg of pose.legs)leg.rotation.x=kick*.4;
+      for(const boot of pose.boots)boot.rotation.x=.35+fall*.15+kick*.3;
       pose.head.position.y=.72;pose.head.rotation.set(THREE.MathUtils.clamp(.16+bodyLag*.55,.08,.42),0,Math.sin(game.elapsed*6+p.spin)*.025);
       this.foodProp.visible=false;
       this.cannon.userData.pivot.rotation.z=game.launchAngle??.55;

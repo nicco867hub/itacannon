@@ -23,7 +23,7 @@ export class GameModel {
     this.groundContacts=0;
     this.maxShots=3;this.shotsUsed=0;this.rearmProgress=0;this.rearmDuration=0;this.rearmTo=null;this.rearmFromCannonX=this.cannonX-14;
     this.specialProgress=0;this.specialDuration=0;this.discoRemaining=0;this.lionRemaining=0;
-    this.energy=100; this.boostedFlaps=0; this.flapRegenProgress=0; this.flap=0;
+    this.energy=100; this.boostedFlaps=0; this.flapRegenProgress=0; this.flap=0;this.flapStrength=1;
     this.distance=0; this.bounces=0; this.score=0; this.combo=0; this.maxCombo=0;
     this.creatorHits=0; this.creatorEvents=[]; this.newRecord=false;
     this.items=[];this.creators=CREATORS.map(profile=>({profile,x:0,y:1.19,z:0,hit:false}));this.creatorSpawnIndex=0;
@@ -41,14 +41,14 @@ export class GameModel {
     this.player.vx=Math.cos(a)*speed; this.player.vy=Math.sin(a)*speed;
     this.player.rotation=a; this.player.spin=0; this.launchAngle=a;
     this.groundContacts=0;
-    this.state='flight'; this.elapsed=0; this.energy=100;this.boostedFlaps=0;this.flapRegenProgress=0;this.shotsUsed++;
+    this.state='flight'; this.elapsed=0;this.flap=0;this.flapStrength=1; this.energy=100;this.boostedFlaps=0;this.flapRegenProgress=0;this.shotsUsed++;
     this.accumulator=0;
   }
   pulse() {
     if(this.energy<FLAP_COST)return false;
     const boost=this.boostedFlaps>0?REGENERATED_FLAP_BOOST:1;
     if(this.boostedFlaps>0)this.boostedFlaps--;
-    this.player.vy+=2.1*boost; this.player.vx+=2.55*boost; this.energy=Math.max(0,this.energy-FLAP_COST); this.flap=boost;
+    this.player.vy+=2.1*boost; this.player.vx+=2.55*boost; this.energy=Math.max(0,this.energy-FLAP_COST); this.flap=boost;this.flapStrength=boost;
     return true;
   }
   flapRegenSeconds(){
