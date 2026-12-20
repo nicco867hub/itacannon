@@ -141,6 +141,3 @@ html,body{overscroll-behavior:none}
 @media(max-height:520px) and (any-pointer:coarse){
   .hud-metrics{top:max(66px,15%)}
 }
-.audio-start-prompt{display:flex;align-items:center;gap:12px;margin-top:12px}
-.audio-start-prompt .secondary-button{min-height:36px;font-size:9px}
-.audio-start-prompt small{color:#c3cbda;font-size:11px;line-height:1.4}

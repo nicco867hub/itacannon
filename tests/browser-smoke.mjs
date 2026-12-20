@@ -77,7 +77,8 @@ try{
   };
   await send('Page.enable');await send('Runtime.enable');await send('Network.enable');
   await send('Page.addScriptToEvaluateOnNewDocument',{source:
-    `window.__csp=[];window.__launchNoiseStarts=0;window.__backgroundStarts=0;
+    `window.__csp=[];window.__launchNoiseStarts=0;window.__backgroundStarts=0;window.__jazzPreloads=0;
+    const fetchAudio=window.fetch;window.fetch=(url,...args)=>{if(String(url).includes('chill-jazz'))window.__jazzPreloads++;return fetchAudio(url,...args);};
     document.addEventListener('securitypolicyviolation',e=>window.__csp.push(e.violatedDirective));
     const play=HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play=function(...args){const result=play.apply(this,args);
@@ -92,6 +93,7 @@ try{
     }`});
   await send('Page.navigate',{url:origin+'/itacannon/'});
   await until(()=>evaluate("document.querySelector('#achievement-list')?.children.length > 0"),'menu inizializzato');
+  assert.ok(await evaluate('window.__jazzPreloads>0'),'Musica precaricata prima di premere Gioca');
   const recorded=await send('Runtime.evaluate',{awaitPromise:true,returnByValue:true,userGesture:true,expression:
     `(async()=>{const ctx=new AudioContext();try{const data=await (await fetch('./assets/audio/il-leone-intro.mp3')).arrayBuffer();const clip=await ctx.decodeAudioData(data);return clip.duration>=30&&clip.duration<32;}finally{await ctx.close();}})()`});
   assert.equal(recorded.result.value,true,'Musica del leone decodificabile');
@@ -180,25 +182,24 @@ try{
   await until(()=>evaluate("window.__storageBlockedTest && document.querySelector('#achievement-list')?.children.length > 0"),'storage bloccato');
   assert.deepEqual(await evaluate('window.__csp'),[]);
   assert.deepEqual(exceptions,[]);
-  // A stalled audio download must never prevent starting a run.
-  await send('Page.addScriptToEvaluateOnNewDocument',{source:
-    "window.__audioStalledTest=true;const originalFetch=window.fetch;window.fetch=(url,...args)=>String(url).includes('assets/audio/')?new Promise(()=>{}):originalFetch(url,...args);"});
+  // Background music is awaited while other audio may continue loading.
+  const stalledScript=await send('Page.addScriptToEvaluateOnNewDocument',{source:
+    "window.__audioStalledTest=true;const originalFetch=window.fetch;window.fetch=(url,...args)=>String(url).includes('chill-jazz')?new Promise(resolve=>setTimeout(()=>originalFetch(url,...args).then(resolve),800)):String(url).includes('assets/audio/')?new Promise(()=>{}):originalFetch(url,...args);"});
   await send('Page.reload');
   await until(()=>evaluate("window.__audioStalledTest && document.querySelector('#achievement-list')?.children.length > 0"),'menu con audio bloccato');
   await tapElement('#play-button');
   await until(()=>evaluate("!document.querySelector('#hud').classList.contains('hidden')"),'avvio con audio bloccato');
   await tap(512,384);
   await until(()=>evaluate("document.querySelector('#action-button').classList.contains('hidden')"),'lancio con audio bloccato');
-  // If playback is denied, the menu offers activation or an explicit silent run.
+  await send('Page.removeScriptToEvaluateOnNewDocument',{identifier:stalledScript.identifier});
+  // Preloading must work even when the browser denies automatic playback.
   await send('Page.addScriptToEvaluateOnNewDocument',{source:
     "window.__playDeniedTest=true;HTMLMediaElement.prototype.play=()=>Promise.reject(new DOMException('Blocked','NotAllowedError'));"});
   await send('Page.reload');
   await until(()=>evaluate("window.__playDeniedTest && document.querySelector('#achievement-list')?.children.length > 0"),'menu con autoplay bloccato');
+  assert.equal(await evaluate("!!document.querySelector('#enable-background')"),false,'Nessun pulsante di attivazione');
   await tapElement('#play-button');
-  await delay(3300);
-  await until(()=>evaluate("!document.querySelector('#audio-start-prompt').classList.contains('hidden') && document.querySelector('#home').classList.contains('visible')"),'richiesta attivazione musica');
-  await tapElement('#music-toggle');await tapElement('#play-button');
-  await until(()=>evaluate("!document.querySelector('#hud').classList.contains('hidden')"),'partita con musica disattivata');
+  await until(()=>evaluate("!document.querySelector('#hud').classList.contains('hidden')"),'partita con musica precaricata e autoplay bloccato');
   console.log('Test desktop e touch mobile superati, nessuna richiesta esterna o violazione CSP.');
 }catch(error){
   console.error(error);throw error;

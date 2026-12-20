@@ -99,23 +99,12 @@ function showScreen(name){
   $('hud').classList.toggle('hidden',!['playing','pause','over'].includes(name));
   $('action-button').classList.toggle('hidden',name!=='playing'||game.state==='flight');
   if(name!=='playing')hideCombo();
-  if(name==='home'){audio.stopSpecialMusic();world.stopDiscoEffects(true);world.setPreview();updateAudioPrompt();}
-}
-function updateAudioPrompt(){
-  $('audio-start-prompt').classList.toggle('hidden',!audio.backgroundEnabled||audio.backgroundPlaying());
+  if(name==='home'){audio.stopSpecialMusic();world.stopDiscoEffects(true);world.setPreview();}
 }
 async function startGame(){
   if(launching)return;
   launching=true;
-  if(['home','characters'].includes(screen)&&audio.backgroundEnabled){
-    const ready=await audio.waitForBackground();
-    if(!ready){
-      launching=false;showScreen('home');updateAudioPrompt();
-      notify('Attiva la musica o disattivala dal pulsante in alto');return;
-    }
-  }
   audio.stopSpecialMusic();game.reset();world.resetEnvironment(true);screen='loading';$('game').classList.remove('is-playing');updateTopButtons();
-  queueAchievements(achievements.startRun());
   for(const el of Object.values(screens))el.classList.remove('visible');
   screens.loading.classList.add('visible');
   $('load-progress').style.width='0%';$('load-count').textContent='0 / 7 AUDIO';
@@ -124,12 +113,15 @@ async function startGame(){
     const loadingAudio=audio.init((loaded,total)=>{
       if(screen!=='loading')return;
       $('load-progress').style.width=(loaded/total*100)+'%';$('load-count').textContent=loaded+' / '+total+' AUDIO';
-    });
-    // Audio can continue loading during play, even on a slow connection.
+    }).catch(()=>{});
+    if(!await audio.preloadBackground()){
+      launching=false;showScreen('home');notify('Musica non caricata. Riprova o disattivala dal pulsante in alto.');return;
+    }
+    // Other sound effects can continue loading during play.
     await Promise.race([loadingAudio,new Promise(resolve=>{audioWaitTimer=setTimeout(resolve,1500);})]);
-    void loadingAudio.catch(()=>{});
   }catch{notify('Avvio in modalità audio ridotta');}
   finally{clearTimeout(audioWaitTimer);}
+  queueAchievements(achievements.startRun());
   screen='playing';
   $('game').classList.add('is-playing');
   updateTopButtons();
@@ -233,8 +225,7 @@ document.addEventListener('visibilitychange',()=>{
   else if(audio.initializing)audio.recoverPlayback();
 });
 window.addEventListener('pageshow',()=>{if(audio.initializing)audio.recoverPlayback();});
-setTimeout(updateAudioPrompt,800);
-setInterval(()=>{if(!document.hidden){audio.maintainPlayback();updateAudioPrompt();}},2000);
+setInterval(()=>{if(!document.hidden)audio.maintainPlayback();},2000);
 window.addEventListener('keydown',actOnKey);window.addEventListener('keyup',e=>{if(e.code==='Space')spaceLock=false;});
 window.addEventListener('blur',()=>{spaceLock=false;});
 $('play-button').addEventListener('click',startGame);$('roster-play').addEventListener('click',startGame);$('action-button').addEventListener('click',doAction);
@@ -251,11 +242,7 @@ $('restart-button').addEventListener('click',startGame);
 $('quit-button').addEventListener('click',()=>{game.reset();showScreen('home');});
 $('replay-button').addEventListener('click',startGame);$('menu-button').addEventListener('click',()=>{game.reset();showScreen('home');});
 $('sound-toggle').addEventListener('click',()=>{audio.toggle();audio.recoverPlayback();updateAudioButtons();});
-$('music-toggle').addEventListener('click',()=>{audio.toggleBackground();updateAudioButtons();updateAudioPrompt();});
-$('enable-background').addEventListener('click',async()=>{
-  const ready=await audio.waitForBackground();updateAudioPrompt();
-  if(!ready)notify('Audio bloccato dal browser. Controlla le autorizzazioni o disattiva la musica.');
-});
+$('music-toggle').addEventListener('click',()=>{audio.toggleBackground();updateAudioButtons();});
 const slider=$('volume-slider');slider.value=Math.round(audio.volume*100);$('volume-value').textContent=slider.value+'%';slider.addEventListener('input',()=>{audio.setVolume(Number(slider.value)/100);$('volume-value').textContent=slider.value+'%';});
 
 let prev=performance.now(),nextHudUpdate=0;

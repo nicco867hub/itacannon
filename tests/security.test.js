@@ -160,13 +160,16 @@ test('Burger bites restore the layered recordings used before the News update',(
   assert.equal(buffers[0].buffer,audio.chewingSample.buffer);assert.equal(buffers[1].buffer,audio.mouthClips[0]);
 });
 
-test('Starting a run waits for enabled background music',async()=>{
+test('Background preload does not require playback permission',async()=>{
   const audio=new AudioManager();let attempts=0;
   audio.recoverPlayback=()=>{attempts++;};
-  assert.equal(await audio.waitForBackground(0),false);assert.equal(attempts,1);
-  audio.tracks.jazz.element={paused:false,muted:false,readyState:2};
-  assert.equal(await audio.waitForBackground(0),true);
-  audio.backgroundEnabled=false;assert.equal(await audio.waitForBackground(0),true);
+  audio.primeBytes=()=>Promise.resolve(new ArrayBuffer(8));
+  assert.equal(await audio.preloadBackground(100),true);assert.equal(attempts,1);
+  audio.primeBytes=()=>new Promise(()=>{});
+  assert.equal(await audio.preloadBackground(0),false);
+  audio.tracks.jazz.element={duration:30,buffered:{length:1,end:()=>30}};
+  assert.equal(await audio.preloadBackground(0),true);
+  audio.backgroundEnabled=false;assert.equal(await audio.preloadBackground(0),true);
 });
 
 test('Lion playback does not wait for a suspended audio context to resume',async()=>{

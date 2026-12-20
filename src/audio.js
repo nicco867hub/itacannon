@@ -56,7 +56,9 @@ export class AudioManager {
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),45000);
     const bytes=fetch(url,{priority:'high',signal:controller.signal})
       .then(response=>response.ok?response.arrayBuffer():null).catch(()=>null).finally(()=>clearTimeout(timeout));
-    this.primedBytes.set(name,bytes);return bytes;
+    this.primedBytes.set(name,bytes);
+    void bytes.then(data=>{if(!data&&this.primedBytes.get(name)===bytes)this.primedBytes.delete(name);});
+    return bytes;
   }
   primeLion(){return this.primeBytes('lion');}
   prepareJazzElement(){
@@ -238,21 +240,26 @@ export class AudioManager {
       }
     }else{this.ensureSpecial();this.ensureJazz();}
   }
-  backgroundPlaying(){
-    if(!this.backgroundEnabled)return true;
+  backgroundPreloaded(){
     const track=this.tracks.jazz;
-    return !!(track.source&&this.ctx?.state==='running')||
-      !!(track.element&&!track.element.paused&&!track.element.muted&&track.element.readyState>=2);
+    if(track.buffer)return true;
+    const element=track.element;
+    try{
+      return !!(element&&Number.isFinite(element.duration)&&element.buffered.length&&
+        element.buffered.end(element.buffered.length-1)>=element.duration-.15);
+    }catch{return false;}
   }
-  async waitForBackground(timeout=3000){
-    if(this.backgroundPlaying())return true;
+  async preloadBackground(timeout=15000){
+    if(!this.backgroundEnabled||this.backgroundPreloaded())return true;
     this.recoverPlayback();
-    const deadline=performance.now()+timeout;
-    while(performance.now()<deadline){
-      if(this.backgroundPlaying())return true;
-      await new Promise(resolve=>setTimeout(resolve,50));
-    }
-    return this.backgroundPlaying();
+    const bytes=this.primeBytes('jazz');
+    return new Promise(resolve=>{
+      let done=false;
+      const finish=ready=>{if(done)return;done=true;clearInterval(poll);clearTimeout(timer);resolve(ready);};
+      const poll=setInterval(()=>{if(!this.backgroundEnabled||this.backgroundPreloaded())finish(true);},50);
+      const timer=setTimeout(()=>finish(this.backgroundPreloaded()),timeout);
+      void bytes.then(data=>{if(data)finish(true);});
+    });
   }
   maintainPlayback(){
     if(!this.initializing)return;
