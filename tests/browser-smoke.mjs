@@ -88,6 +88,9 @@ try{
     }`});
   await send('Page.navigate',{url:origin+'/itacannon/'});
   await until(()=>evaluate("document.querySelector('#achievement-list')?.children.length > 0"),'menu inizializzato');
+  const recorded=await send('Runtime.evaluate',{awaitPromise:true,returnByValue:true,userGesture:true,expression:
+    `(async()=>{const ctx=new AudioContext();try{const data=await (await fetch('./assets/audio/eating-pizza-short.ogg')).arrayBuffer();const clip=await ctx.decodeAudioData(data);return clip.duration>1&&clip.numberOfChannels>0;}finally{await ctx.close();}})()`});
+  assert.equal(recorded.result.value,true,'Registrazione della masticazione decodificabile');
   await evaluate("document.querySelector('[data-panel=settings]').click()");
   assert.equal(await evaluate("document.querySelector('#volume-slider').value"),'100');
   await evaluate("document.querySelector('#settings-screen [data-close]').click()");

@@ -12,7 +12,7 @@ Spazio o clic per sparare e usare i flap. Su telefono e tablet tocca lo schermo 
 
 ## Audio
 
-Gli audio sono inclusi in `public/assets/audio/`. La base jazz è originale del progetto. Gli effetti del panino includono estratti filtrati di [Eating something crunchy](https://commons.wikimedia.org/wiki/File:Eating_something_crunchy_(Gravity_Sound).wav) di Gravity Sound, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), e [Eating pizza](https://commons.wikimedia.org/wiki/File:Eating_pizza.ogg) di ezwa, pubblico dominio.
+Gli audio sono inclusi in `public/assets/audio/`. La base jazz è originale del progetto. Il panino usa estratti di [Eating pizza](https://commons.wikimedia.org/wiki/File:Eating_pizza.ogg) di ezwa, registrazione di una persona che mangia, rilasciata nel pubblico dominio. Il file storico `eating-gravity.wav`, non più usato dal gioco, proviene da [Eating something crunchy](https://commons.wikimedia.org/wiki/File:Eating_something_crunchy_(Gravity_Sound).wav) di Gravity Sound, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Pubblicazione
 

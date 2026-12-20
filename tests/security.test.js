@@ -135,6 +135,17 @@ test('Background fallback remains available without a running audio context',()=
   audio.toggleBackground();assert.equal(element.paused,true);
 });
 
+test('Burger bites play the recorded human chewing clips',()=>{
+  const audio=new AudioManager(),played=[],levels=[];
+  audio.ctx={state:'running',currentTime:3,createBufferSource(){return {
+    playbackRate:{value:1},connect(){},disconnect(){},start(){played.push(this.buffer);}
+  };},createGain(){return {gain:{setValueAtTime:(...args)=>levels.push(args),linearRampToValueAtTime(){}},connect(){},disconnect(){}};}};
+  audio.master={};audio.mouthClips=[{duration:.43},{duration:.43},{duration:.43}];
+  for(let i=0;i<3;i++)audio.burgerCrunch(i);
+  assert.deepEqual(played,audio.mouthClips);assert.ok(levels.length>0);
+  audio.enabled=false;audio.burgerCrunch(0);assert.equal(played.length,3);
+});
+
 test('Runtime source has no HTML injection or code execution sinks',()=>{
   for(const name of readdirSync(new URL('../src/',import.meta.url)).filter(n=>n.endsWith('.js'))){
     const source=readFileSync(new URL('../src/'+name,import.meta.url),'utf8');
