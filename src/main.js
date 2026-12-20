@@ -6,7 +6,7 @@ import { ACHIEVEMENTS, AchievementManager } from './achievements.js';
 
 const $=id=>document.getElementById(id);
 const game=new GameModel(),audio=new AudioManager(),achievements=new AchievementManager();
-audio.primeJazz();audio.primeLion();audio.primeCrunch();
+audio.primeJazz();audio.primeLion();
 const world=new WorldView($('scene'));
 let screen='home',lastState=game.state,toastTimer=0,spaceLock=false,launching=false;
 const screens={home:$('home'),achievements:$('achievements-screen'),news:$('news-screen'),characters:$('character-screen'),settings:$('settings-screen'),credits:$('credits-screen'),loading:$('loading-screen'),pause:$('pause-screen'),over:$('end-screen')};
@@ -99,11 +99,22 @@ function showScreen(name){
   $('hud').classList.toggle('hidden',!['playing','pause','over'].includes(name));
   $('action-button').classList.toggle('hidden',name!=='playing'||game.state==='flight');
   if(name!=='playing')hideCombo();
-  if(name==='home'){audio.stopSpecialMusic();world.stopDiscoEffects(true);world.setPreview();}
+  if(name==='home'){audio.stopSpecialMusic();world.stopDiscoEffects(true);world.setPreview();updateAudioPrompt();}
+}
+function updateAudioPrompt(){
+  $('audio-start-prompt').classList.toggle('hidden',!audio.backgroundEnabled||audio.backgroundPlaying());
 }
 async function startGame(){
   if(launching)return;
-  launching=true;audio.stopSpecialMusic();game.reset();world.resetEnvironment(true);screen='loading';$('game').classList.remove('is-playing');updateTopButtons();
+  launching=true;
+  if(['home','characters'].includes(screen)&&audio.backgroundEnabled){
+    const ready=await audio.waitForBackground();
+    if(!ready){
+      launching=false;showScreen('home');updateAudioPrompt();
+      notify('Attiva la musica o disattivala dal pulsante in alto');return;
+    }
+  }
+  audio.stopSpecialMusic();game.reset();world.resetEnvironment(true);screen='loading';$('game').classList.remove('is-playing');updateTopButtons();
   queueAchievements(achievements.startRun());
   for(const el of Object.values(screens))el.classList.remove('visible');
   screens.loading.classList.add('visible');
@@ -222,7 +233,8 @@ document.addEventListener('visibilitychange',()=>{
   else if(audio.initializing)audio.recoverPlayback();
 });
 window.addEventListener('pageshow',()=>{if(audio.initializing)audio.recoverPlayback();});
-setInterval(()=>{if(!document.hidden)audio.maintainPlayback();},2000);
+setTimeout(updateAudioPrompt,800);
+setInterval(()=>{if(!document.hidden){audio.maintainPlayback();updateAudioPrompt();}},2000);
 window.addEventListener('keydown',actOnKey);window.addEventListener('keyup',e=>{if(e.code==='Space')spaceLock=false;});
 window.addEventListener('blur',()=>{spaceLock=false;});
 $('play-button').addEventListener('click',startGame);$('roster-play').addEventListener('click',startGame);$('action-button').addEventListener('click',doAction);
@@ -239,7 +251,11 @@ $('restart-button').addEventListener('click',startGame);
 $('quit-button').addEventListener('click',()=>{game.reset();showScreen('home');});
 $('replay-button').addEventListener('click',startGame);$('menu-button').addEventListener('click',()=>{game.reset();showScreen('home');});
 $('sound-toggle').addEventListener('click',()=>{audio.toggle();audio.recoverPlayback();updateAudioButtons();});
-$('music-toggle').addEventListener('click',()=>{audio.toggleBackground();updateAudioButtons();});
+$('music-toggle').addEventListener('click',()=>{audio.toggleBackground();updateAudioButtons();updateAudioPrompt();});
+$('enable-background').addEventListener('click',async()=>{
+  const ready=await audio.waitForBackground();updateAudioPrompt();
+  if(!ready)notify('Audio bloccato dal browser. Controlla le autorizzazioni o disattiva la musica.');
+});
 const slider=$('volume-slider');slider.value=Math.round(audio.volume*100);$('volume-value').textContent=slider.value+'%';slider.addEventListener('input',()=>{audio.setVolume(Number(slider.value)/100);$('volume-value').textContent=slider.value+'%';});
 
 let prev=performance.now(),nextHudUpdate=0;

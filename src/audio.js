@@ -1,5 +1,7 @@
 import { safeStorage, boundedNumber } from './storage.js';
 
+const BURGER_BITE_OFFSETS=[.43,1.12,1.64];
+
 export class AudioManager {
   constructor(){
     this.ctx=null;
@@ -17,7 +19,8 @@ export class AudioManager {
     };
     this.fartBuffer=null;
     this.crunchBuffer=null;
-    this.crunchSample=null;
+    this.chewingSample={};this.mouthClips=[];
+    this.burgerLevels=BURGER_BITE_OFFSETS.map(()=>.16);
     this.primedBytes=new Map();
     this.jazzPrimed=false;
     this.hitEffects={
@@ -56,7 +59,6 @@ export class AudioManager {
     this.primedBytes.set(name,bytes);return bytes;
   }
   primeLion(){return this.primeBytes('lion');}
-  primeCrunch(){return this.primeBytes('crunch','burger-crunch-cc0.mp3');}
   prepareJazzElement(){
     const track=this.tracks.jazz;
     if(track.element)return track.element;
@@ -75,7 +77,7 @@ export class AudioManager {
     return bytes;
   }
   async init(onProgress=()=>{}){
-    const total=Object.keys(this.tracks).length+Object.keys(this.hitEffects).length+1;
+    const total=Object.keys(this.tracks).length+Object.keys(this.hitEffects).length+2;
     onProgress(this.initializing?this.loadedTracks??0:0,total);
     if(!this.initializing){
       const Ctx=window.AudioContext||window.webkitAudioContext;
@@ -121,8 +123,11 @@ export class AudioManager {
         await this.loadTrackBuffer(effect,url);
         onProgress(++this.loadedTracks,total);
       });
-      const crunchLoad=this.loadCrunchSample().catch(()=>{}).then(()=>onProgress(++this.loadedTracks,total));
-      this.initializing=Promise.allSettled([...musicLoads,...hitLoads,crunchLoad]);
+      const chewingLoad=this.loadTrackBuffer(this.chewingSample,base+'assets/audio/eating-gravity.wav')
+        .then(()=>{this.prepareBurgerLevels();onProgress(++this.loadedTracks,total);});
+      const mouthLoad=this.loadMouthClips(base+'assets/audio/eating-pizza-short.ogg')
+        .catch(()=>{}).then(()=>onProgress(++this.loadedTracks,total));
+      this.initializing=Promise.allSettled([...musicLoads,...hitLoads,chewingLoad,mouthLoad]);
     }
     if(this.ctx?.state==='suspended'){try{void this.ctx.resume().catch(()=>{});}catch{}}
     this.ensureJazz();
@@ -139,18 +144,61 @@ export class AudioManager {
     }catch{track.buffer=null;}
     finally{clearTimeout(timeout);}
   }
-  async loadCrunchSample(){
-    if(!this.ctx)return;
-    const bytes=await this.primeCrunch();
-    if(!bytes)return;
-    const buffer=await this.ctx.decodeAudioData(bytes.slice(0));
-    const data=buffer.getChannelData(0),rate=buffer.sampleRate;
-    let peak=0,sum=0,count=0;
-    for(let i=Math.floor(.77*rate);i<Math.min(data.length,Math.floor(1.4*rate));i++){
-      peak=Math.max(peak,Math.abs(data[i]));sum+=data[i]*data[i];count++;
+  prepareBurgerLevels(){
+    const buffer=this.chewingSample.buffer;
+    if(!buffer)return;
+    const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i));
+    this.burgerLevels=BURGER_BITE_OFFSETS.map(offset=>{
+      const first=Math.floor(offset*buffer.sampleRate),length=Math.floor(.21*buffer.sampleRate);
+      let sum=0,peak=0,count=0;
+      for(let i=0;i<length;i+=8){
+        for(const channel of channels){
+          const value=channel[first+i]||0;
+          sum+=value*value;peak=Math.max(peak,Math.abs(value));count++;
+        }
+      }
+      const rms=Math.sqrt(sum/Math.max(1,count));
+      return Math.min(.4,.014/Math.max(rms,.001),.12/Math.max(peak,.001));
+    });
+  }
+  async loadMouthClips(url){
+    const sample={};
+    await this.loadTrackBuffer(sample,url);
+    if(!sample.buffer||!this.ctx)return;
+    const buffer=sample.buffer,rate=buffer.sampleRate;
+    const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i));
+    const length=Math.floor(rate*.34),limit=Math.min(buffer.duration- .4,30);
+    const candidates=[];
+    for(let start=.2;start<limit;start+=.16){
+      const first=Math.floor(start*rate);let sum=0,peak=0,count=0;
+      for(let i=0;i<length;i+=8){
+        let value=0;for(const channel of channels)value+=channel[first+i]||0;
+        value/=channels.length;sum+=value*value;peak=Math.max(peak,Math.abs(value));count++;
+      }
+      const rms=Math.sqrt(sum/count);
+      if(rms>.0015&&peak>rms*1.25)candidates.push({first,start,rms,peak});
     }
-    const rms=Math.sqrt(sum/Math.max(1,count));
-    if(peak>0&&rms>0)this.crunchSample={buffer,gain:Math.min(8,.32/peak,.055/rms)};
+    if(!candidates.length)return;
+    const sorted=candidates.map(c=>c.rms).sort((a,b)=>a-b),target=sorted[Math.floor(sorted.length*.6)];
+    candidates.sort((a,b)=>Math.abs(Math.log(a.rms/target))-Math.abs(Math.log(b.rms/target)));
+    const chosen=[];
+    for(const c of candidates){
+      if(chosen.every(other=>Math.abs(other.start-c.start)>1.1))chosen.push(c);
+      if(chosen.length===3)break;
+    }
+    this.mouthClips=chosen.map(c=>{
+      const clip=this.ctx.createBuffer(1,length,rate),out=clip.getChannelData(0);
+      let previous=0,sum=0,peak=0;
+      for(let i=0;i<length;i++){
+        let value=0;for(const channel of channels)value+=channel[c.first+i]||0;
+        value/=channels.length;
+        const filtered=value-previous*.96;previous=value;
+        out[i]=filtered;sum+=filtered*filtered;peak=Math.max(peak,Math.abs(filtered));
+      }
+      const gain=Math.min(.65/Math.max(peak,.001),.045/Math.max(Math.sqrt(sum/length),.001));
+      for(let i=0;i<length;i++)out[i]*=gain;
+      return clip;
+    });
   }
   setVolume(value){
     this.volume=boundedNumber(value,1,0,1);
@@ -178,8 +226,8 @@ export class AudioManager {
     return this.backgroundEnabled;
   }
   recoverPlayback(){
-    if(!this.initializing){void this.init().catch(()=>{});return;}
-    this.ensureJazz();
+    if(!this.initializing)void this.init().catch(()=>{});
+    this.ensureJazz(true);
     if(this.ctx&&this.ctx.state!=='running'&&this.ctx.state!=='closed'){
       if(!this.contextRecovery){
         try{
@@ -189,6 +237,22 @@ export class AudioManager {
         }catch{}
       }
     }else{this.ensureSpecial();this.ensureJazz();}
+  }
+  backgroundPlaying(){
+    if(!this.backgroundEnabled)return true;
+    const track=this.tracks.jazz;
+    return !!(track.source&&this.ctx?.state==='running')||
+      !!(track.element&&!track.element.paused&&!track.element.muted&&track.element.readyState>=2);
+  }
+  async waitForBackground(timeout=3000){
+    if(this.backgroundPlaying())return true;
+    this.recoverPlayback();
+    const deadline=performance.now()+timeout;
+    while(performance.now()<deadline){
+      if(this.backgroundPlaying())return true;
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+    return this.backgroundPlaying();
   }
   maintainPlayback(){
     if(!this.initializing)return;
@@ -376,38 +440,51 @@ export class AudioManager {
     source.onended=()=>{source.disconnect();filter.disconnect();amp.disconnect();};source.start(t);
   }
   burgerCrunch(index=0){
-    if(!this.enabled||this.ctx?.state!=='running'||!this.master)return;
-    if(this.crunchSample){
-      const source=this.ctx.createBufferSource(),amp=this.ctx.createGain(),t=this.ctx.currentTime;
-      const rate=[1,.97,1.03][index%3],offset=[.77,.86,.96][index%3],duration=.43,level=this.crunchSample.gain*.8;
-      source.buffer=this.crunchSample.buffer;source.playbackRate.value=rate;
-      amp.gain.setValueAtTime(0,t);amp.gain.linearRampToValueAtTime(level,t+.012);
-      amp.gain.setValueAtTime(level,t+duration/rate-.045);amp.gain.linearRampToValueAtTime(0,t+duration/rate);
-      source.connect(amp);amp.connect(this.master);
-      source.onended=()=>{source.disconnect();amp.disconnect();};source.start(t,offset,duration);return;
+    if(this.ctx?.state!=='running'||!this.enabled)return;
+    if(this.chewingSample.buffer){
+      const biteIndex=index%BURGER_BITE_OFFSETS.length,offset=BURGER_BITE_OFFSETS[biteIndex],biteLevel=this.burgerLevels[biteIndex];
+      const source=this.ctx.createBufferSource(),amp=this.ctx.createGain(),filter=this.ctx.createBiquadFilter(),t=this.ctx.currentTime,duration=.21;
+      source.buffer=this.chewingSample.buffer;
+      filter.type='lowpass';filter.frequency.value=2200;filter.Q.value=.65;
+      amp.gain.setValueAtTime(0,t);amp.gain.linearRampToValueAtTime(biteLevel,t+.012);
+      amp.gain.setValueAtTime(biteLevel,t+duration-.065);amp.gain.linearRampToValueAtTime(0,t+duration);
+      source.connect(filter);filter.connect(amp);amp.connect(this.master);
+      source.onended=()=>{source.disconnect();filter.disconnect();amp.disconnect();};
+      source.start(t,offset,duration);
+      if(this.mouthClips.length){
+        const chew=this.ctx.createBufferSource(),tone=this.ctx.createBiquadFilter(),level=this.ctx.createGain(),start=t+.13;
+        chew.buffer=this.mouthClips[index%this.mouthClips.length];
+        chew.playbackRate.value=[.97,1.03,.94][index%3];
+        tone.type='lowpass';tone.frequency.value=1700;tone.Q.value=.6;
+        level.gain.setValueAtTime(0,start);level.gain.linearRampToValueAtTime(.24,start+.035);
+        level.gain.setValueAtTime(.24,start+.22);level.gain.linearRampToValueAtTime(0,start+.33);
+        chew.connect(tone);tone.connect(level);level.connect(this.master);
+        chew.onended=()=>{chew.disconnect();tone.disconnect();level.disconnect();};
+        chew.start(start);chew.stop(start+.34);
+      }
+      return;
     }
     if(!this.crunchBuffer){
-      const rate=this.ctx.sampleRate,duration=.34,length=Math.floor(rate*duration);
+      const rate=this.ctx.sampleRate,duration=.23,length=Math.floor(rate*duration);
       this.crunchBuffer=this.ctx.createBuffer(1,length,rate);
-      const data=this.crunchBuffer.getChannelData(0),cracks=[.008,.034,.064,.102,.145,.191,.238];
-      let low=0;
+      const data=this.crunchBuffer.getChannelData(0);let low=0;
+      const cracks=[.005,.031,.061,.092,.127,.164];
       for(let i=0;i<length;i++){
-        const t=i/rate,noise=Math.random()*2-1;low=.76*low+.24*noise;
+        const t=i/rate,noise=Math.random()*2-1;
+        low=.72*low+.28*noise;
         let envelope=0;
         for(let j=0;j<cracks.length;j++){
           const age=t-cracks[j];
-          if(age>=0)envelope+=Math.min(1,age/.0015)*Math.exp(-age*(100-j*6))*(1-j*.075);
+          if(age>=0)envelope+=Math.min(1,age/.0015)*Math.exp(-age*(100-j*7))*(1-j*.09);
         }
-        data[i]=Math.min(1,envelope)*(.72*(noise-low)+.28*low)*Math.min(1,(duration-t)/.035);
+        data[i]=Math.min(1,envelope)*(.72*(noise-low)+.28*low)*Math.min(1,(duration-t)/.025);
       }
     }
-    const source=this.ctx.createBufferSource(),filter=this.ctx.createBiquadFilter(),amp=this.ctx.createGain(),t=this.ctx.currentTime;
-    source.buffer=this.crunchBuffer;source.playbackRate.value=[1,.95,1.04][index%3];
-    filter.type='lowpass';filter.frequency.value=2700;filter.Q.value=.7;
-    amp.gain.setValueAtTime(0,t);amp.gain.linearRampToValueAtTime(.18,t+.008);
-    amp.gain.setValueAtTime(.18,t+.27);amp.gain.linearRampToValueAtTime(0,t+.34);
-    source.connect(filter);filter.connect(amp);amp.connect(this.master);
-    source.onended=()=>{source.disconnect();filter.disconnect();amp.disconnect();};source.start(t);
+    const source=this.ctx.createBufferSource(),filter=this.ctx.createBiquadFilter(),amp=this.ctx.createGain();
+    source.buffer=this.crunchBuffer;source.playbackRate.value=.9+Math.random()*.2;
+    filter.type='lowpass';filter.frequency.value=2400;filter.Q.value=.7;
+    amp.gain.value=.14;source.connect(filter);filter.connect(amp);amp.connect(this.master);
+    source.onended=()=>{source.disconnect();filter.disconnect();amp.disconnect();};source.start();
   }
   end(){this.tone(320,.3,'triangle',.08,undefined,145);}
   playLionTrack(){return this.startSpecial('lion');}
@@ -428,7 +505,7 @@ export class AudioManager {
   stopDiscoTrack(){this.stopTrack('disco');this.ensureJazz();}
   stopLemonTrack(){this.stopTrack('lemon');this.ensureJazz();}
   stopSpecialMusic(){for(const name of ['lion','disco','lemon'])this.stopTrack(name);this.ensureJazz();}
-  ensureJazz(){
+  ensureJazz(retry=false){
     const track=this.tracks.jazz;
     const element=track.element;
     if(track.source&&this.ctx?.state==='closed'){
@@ -457,7 +534,7 @@ export class AudioManager {
         return;
       }catch{try{source?.disconnect();gain?.disconnect();}catch{}}
     }
-    if(!element.paused||this.jazzStarting)return;
+    if(!element.paused||(this.jazzStarting&&!retry))return;
     element.loop=true;element.muted=false;element.volume=this.volume*track.level;
     const attempt=++this.jazzAttempt;
     this.jazzStartAt=performance.now();

@@ -77,12 +77,16 @@ try{
   };
   await send('Page.enable');await send('Runtime.enable');await send('Network.enable');
   await send('Page.addScriptToEvaluateOnNewDocument',{source:
-    `window.__csp=[];window.__launchNoiseStarts=0;
+    `window.__csp=[];window.__launchNoiseStarts=0;window.__backgroundStarts=0;
     document.addEventListener('securitypolicyviolation',e=>window.__csp.push(e.violatedDirective));
+    const play=HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play=function(...args){const result=play.apply(this,args);
+      if(this.src.includes('chill-jazz'))return result.then(value=>{window.__backgroundStarts++;return value;});return result;};
     if(window.AudioBufferSourceNode){
       const start=AudioBufferSourceNode.prototype.start;
       AudioBufferSourceNode.prototype.start=function(...args){
         if(this.buffer&&Math.abs(this.buffer.duration-.8)<.002)window.__launchNoiseStarts++;
+        if(this.buffer&&this.buffer.duration>45&&this.buffer.duration<55)window.__backgroundStarts++;
         return start.apply(this,args);
       };
     }`});
@@ -92,8 +96,8 @@ try{
     `(async()=>{const ctx=new AudioContext();try{const data=await (await fetch('./assets/audio/il-leone-intro.mp3')).arrayBuffer();const clip=await ctx.decodeAudioData(data);return clip.duration>=30&&clip.duration<32;}finally{await ctx.close();}})()`});
   assert.equal(recorded.result.value,true,'Musica del leone decodificabile');
   const crunch=await send('Runtime.evaluate',{awaitPromise:true,returnByValue:true,userGesture:true,expression:
-    `(async()=>{const ctx=new AudioContext();try{const data=await (await fetch('./assets/audio/burger-crunch-cc0.mp3')).arrayBuffer();const clip=await ctx.decodeAudioData(data),samples=clip.getChannelData(0),rate=clip.sampleRate,bins=[];for(let i=0;i<samples.length;i+=Math.floor(rate*.2)){let sum=0;for(let j=i;j<Math.min(samples.length,i+rate*.2);j++)sum+=samples[j]**2;bins.push(+Math.sqrt(sum/(rate*.2)).toFixed(3));}return bins;}finally{await ctx.close();}})()`});
-  assert.ok(crunch.result.value?.some(value=>value>.001),'Registrazione croccante decodificabile');
+    `(async()=>{const ctx=new AudioContext();try{for(const file of ['eating-gravity.wav','eating-pizza-short.ogg']){const data=await (await fetch('./assets/audio/'+file)).arrayBuffer();if(!(await ctx.decodeAudioData(data)).duration)return false;}return true;}finally{await ctx.close();}})()`});
+  assert.equal(crunch.result.value,true,'Registrazioni del morso decodificabili');
   await evaluate("document.querySelector('[data-panel=settings]').click()");
   assert.equal(await evaluate("document.querySelector('#volume-slider').value"),'100');
   await evaluate("document.querySelector('#settings-screen [data-close]').click()");
@@ -111,6 +115,7 @@ try{
   assert.equal(await evaluate('window.__launchNoiseStarts'),0,'Nessun cannone nel menu');
   await clickElement('#play-button');
   await until(()=>evaluate("!document.querySelector('#loading-screen').classList.contains('visible') && !document.querySelector('#hud').classList.contains('hidden')"),'avvio');
+  assert.ok(await evaluate('window.__backgroundStarts>0'),'Musica avviata prima della partita');
   const metricsAligned="(()=>{const tops=[...document.querySelectorAll('.hud-stats > div small')].map(e=>e.getBoundingClientRect().top);return Math.max(...tops)-Math.min(...tops)<2})()";
   const metricsSeparated="(()=>{const d=document.querySelector('.hud-distance').getBoundingClientRect(),s=document.querySelector('.hud-stats').getBoundingClientRect(),r=document.querySelector('.hud-right').getBoundingClientRect();return d.left<s.left&&s.right<r.right&&parseFloat(getComputedStyle(document.querySelector('#distance')).fontSize)>parseFloat(getComputedStyle(document.querySelector('#speed')).fontSize)&&!(d.right>s.left&&d.bottom>s.top&&s.bottom>d.top)&&!(s.right>r.left&&s.bottom>r.top&&r.bottom>s.top)})()";
   assert.equal(await evaluate(metricsAligned),true,'Indicatori allineati su desktop');
@@ -184,6 +189,16 @@ try{
   await until(()=>evaluate("!document.querySelector('#hud').classList.contains('hidden')"),'avvio con audio bloccato');
   await tap(512,384);
   await until(()=>evaluate("document.querySelector('#action-button').classList.contains('hidden')"),'lancio con audio bloccato');
+  // If playback is denied, the menu offers activation or an explicit silent run.
+  await send('Page.addScriptToEvaluateOnNewDocument',{source:
+    "window.__playDeniedTest=true;HTMLMediaElement.prototype.play=()=>Promise.reject(new DOMException('Blocked','NotAllowedError'));"});
+  await send('Page.reload');
+  await until(()=>evaluate("window.__playDeniedTest && document.querySelector('#achievement-list')?.children.length > 0"),'menu con autoplay bloccato');
+  await tapElement('#play-button');
+  await delay(3300);
+  await until(()=>evaluate("!document.querySelector('#audio-start-prompt').classList.contains('hidden') && document.querySelector('#home').classList.contains('visible')"),'richiesta attivazione musica');
+  await tapElement('#music-toggle');await tapElement('#play-button');
+  await until(()=>evaluate("!document.querySelector('#hud').classList.contains('hidden')"),'partita con musica disattivata');
   console.log('Test desktop e touch mobile superati, nessuna richiesta esterna o violazione CSP.');
 }catch(error){
   console.error(error);throw error;

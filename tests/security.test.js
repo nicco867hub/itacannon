@@ -147,14 +147,26 @@ test('Burger bites have a synthetic fallback and respect the effects switch',()=
   audio.enabled=false;audio.burgerCrunch(0);assert.equal(played.length,3);
 });
 
-test('Burger bites prefer the recorded crunch sample',()=>{
-  const audio=new AudioManager(),starts=[],buffer={};
-  const node=()=>({gain:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(){},disconnect(){}});
-  audio.ctx={state:'running',currentTime:3,createGain:node,createBufferSource(){return {
-    ...node(),playbackRate:{value:1},start:(...args)=>starts.push(args)
-  };}};
-  audio.master={};audio.crunchSample={buffer,gain:2};
-  audio.burgerCrunch(1);assert.deepEqual(starts,[[3,.86,.43]]);
+test('Burger bites restore the layered recordings used before the News update',()=>{
+  const audio=new AudioManager(),starts=[],buffers=[];
+  const node=()=>({gain:{setValueAtTime(){},linearRampToValueAtTime(){}},frequency:{value:0},Q:{value:0},connect(){},disconnect(){}});
+  audio.ctx={state:'running',currentTime:3,createGain:node,createBiquadFilter:node,createBufferSource(){
+    const source={...node(),playbackRate:{value:1},start:(...args)=>starts.push(args),stop(){}};
+    buffers.push(source);return source;
+  }};
+  audio.master={};audio.chewingSample.buffer={};audio.mouthClips=[{}];
+  audio.burgerCrunch(1);
+  assert.deepEqual(starts,[[3,1.12,.21],[3.13]]);
+  assert.equal(buffers[0].buffer,audio.chewingSample.buffer);assert.equal(buffers[1].buffer,audio.mouthClips[0]);
+});
+
+test('Starting a run waits for enabled background music',async()=>{
+  const audio=new AudioManager();let attempts=0;
+  audio.recoverPlayback=()=>{attempts++;};
+  assert.equal(await audio.waitForBackground(0),false);assert.equal(attempts,1);
+  audio.tracks.jazz.element={paused:false,muted:false,readyState:2};
+  assert.equal(await audio.waitForBackground(0),true);
+  audio.backgroundEnabled=false;assert.equal(await audio.waitForBackground(0),true);
 });
 
 test('Lion playback does not wait for a suspended audio context to resume',async()=>{
