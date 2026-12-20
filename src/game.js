@@ -1,15 +1,6 @@
 import { CREATORS, ZONES } from './creators.js';
 
 export const CANNON_MUZZLE_OFFSET=1.94;
-export const CANNON_PIVOT_X=-.28;
-export const CANNON_PIVOT_Y=.72;
-export const CANNON_BARREL_X=.31;
-export const CANNON_BARREL_Y=.53;
-export function cannonPilotOffset(angle){
-  const x=CANNON_BARREL_X+CANNON_MUZZLE_OFFSET,y=CANNON_BARREL_Y;
-  const c=Math.cos(angle),s=Math.sin(angle);
-  return {x:CANNON_PIVOT_X+c*x-s*y,y:CANNON_PIVOT_Y+s*x+c*y};
-}
 export const BURGER_BITE_PHASES=[.28,.53,.78];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const randomBetween=(min,max)=>min+Math.random()*(max-min);
@@ -47,8 +38,7 @@ export class GameModel {
   }
   launch() {
     const a=this.angle*Math.PI/180, speed=28+this.power*17;
-    const offset=cannonPilotOffset(a);
-    this.player.x=this.cannonX+offset.x;this.player.y=.14+offset.y;
+    this.player.x=this.cannonX+.03+Math.cos(a)*CANNON_MUZZLE_OFFSET; this.player.y=.14+1.25+Math.sin(a)*CANNON_MUZZLE_OFFSET;
     this.player.vx=Math.cos(a)*speed; this.player.vy=Math.sin(a)*speed;
     this.player.rotation=a; this.player.spin=0; this.launchAngle=a;
     this.groundContacts=0;
@@ -292,9 +282,8 @@ export class GameModel {
     this.stopLionMusic('stopped');
     if(this.shotsUsed>=this.maxShots){this.finish();return;}
     const a=this.angle*Math.PI/180;
-    const offset=cannonPilotOffset(a);
-    this.cannonX=this.player.x-offset.x;
-    const target={x:this.cannonX+offset.x,y:.14+offset.y};
+    this.cannonX=this.player.x-.03-Math.cos(a)*CANNON_MUZZLE_OFFSET;
+    const target={x:this.cannonX+.03+Math.cos(a)*CANNON_MUZZLE_OFFSET,y:.14+1.25+Math.sin(a)*CANNON_MUZZLE_OFFSET};
     const distance=Math.hypot(this.player.x-target.x,this.player.y-target.y);
     this.rearmTo=target;
     this.rearmFromCannonX=this.cannonX-14;

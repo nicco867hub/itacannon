@@ -4,7 +4,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {makeDistantTerrain,makeVolcano,makeSkyDome,duneHeight} from './distant-landscape.js';
 import {seededRandom,makeFoliage,makeShrubField,placeShrubField} from './savanna-details.js';
 import { CREATORS, ZONES } from './creators.js';
-import { cannonPilotOffset, CANNON_PIVOT_X, CANNON_PIVOT_Y, CANNON_BARREL_X, CANNON_BARREL_Y, BURGER_BITE_PHASES } from './game.js';
+import { CANNON_MUZZLE_OFFSET, BURGER_BITE_PHASES } from './game.js';
 
 const v=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const randomBetween=(min,max)=>min+Math.random()*(max-min);
@@ -334,7 +334,7 @@ function makeGroundItem(type){
     for(const z of [-.42,.42])root.add(mesh(new THREE.SphereGeometry(.09,10,8),gold,0,1.83,z));
   }else if(type==='disco'){
     const body=mat('#252a3d',.38,.38),top=mat('#596378',.3,.35),vinyl=mat('#111620',.24,.42),silver=mat('#c1cad5',.27,.55);
-    root.add(softMesh(1.85,.27,.95,body,0,.48,0,.1));root.add(softMesh(1.72,.1,.9,top,0,.67,0,.055));
+    root.add(softMesh(1.85,.51,.95,body,0,.405,0,.07));root.add(softMesh(1.72,.1,.9,top,0,.67,0,.055));
     for(const x of [-.58,.58]){
       const disk=mesh(new THREE.CylinderGeometry(.34,.34,.055,28),vinyl,x,.745,.04);root.add(disk);
       const ring=mesh(new THREE.TorusGeometry(.27,.025,6,24),mat(x<0?'#ec49bf':'#47ddff',.26,.12,{emissive:x<0?'#ec49bf':'#47ddff',emissiveIntensity:.55}),x,.78,.04);ring.rotation.x=Math.PI/2;root.add(ring);
@@ -342,7 +342,6 @@ function makeGroundItem(type){
       for(let led=0;led<4;led++)root.add(mesh(new THREE.SphereGeometry(.045,8,7),mat(['#ff5679','#ffd45c','#70f59a','#56d9ff'][(led+(x>0?1:0))%4],.25,.04,{emissive:['#ff5679','#ffd45c','#70f59a','#56d9ff'][(led+(x>0?1:0))%4],emissiveIntensity:.55}),x-.2+led*.13,.76,.49));
     }
     root.add(softMesh(.24,.34,.13,silver,0,.84,-.37,.035));root.add(softMesh(.12,.22,.11,body,-.08,.88,-.25,.025));
-    for(const x of [-.75,.75])for(const z of [-.32,.32])root.add(mesh(new THREE.CylinderGeometry(.055,.055,.38,8),body,x,.2,z));
     root.add(mesh(new THREE.CylinderGeometry(.065,.085,.29,14),silver,0,.85,-.28));
     const glow=mesh(new THREE.SphereGeometry(.12,16,12),mat('#f750d0',.18,.05,{emissive:'#f750d0',emissiveIntensity:1.6}),0,1.04,-.28);root.add(glow);
     root.add(softMesh(1.55,.14,.08,silver,0,.49,.5,.035));
@@ -638,11 +637,14 @@ function makeCreator(profile,index){
 function makeCannon(){
   const root=new THREE.Group();root.position.set(-2.3,.14,-.3);
   const metal=mat('#8295ab',.32,.68), darkMetal=mat('#344b64',.43,.6), gold=mat('#f2b951',.33,.43), wood=mat('#704f44',.58,.1);
-  // The barrel rotates around the wheel axle.
+  // Two side rails leave the full swept path of the barrel clear.
+  // The wheel mounts and pivot supports sit outside the barrel's width.
   for(const side of [-1,1]){
     const rail=softMesh(2.4,.42,.20,wood,0,.75,side*.88,.09);
     rail.rotation.z=-.08;root.add(rail);
-    const bearing=mesh(new THREE.CylinderGeometry(.19,.19,.23,24),gold,CANNON_PIVOT_X,CANNON_PIVOT_Y,side*.88);
+    const upright=softMesh(.34,.59,.20,darkMetal,.03,1.02,side*.88,.09);
+    root.add(upright);
+    const bearing=mesh(new THREE.CylinderGeometry(.19,.19,.23,24),gold,.03,1.25,side*.88);
     bearing.rotation.x=Math.PI/2;root.add(bearing);
   }
   const crossbeam=softMesh(.38,.24,1.85,wood,.94,.39,0,.08);root.add(crossbeam);
@@ -651,13 +653,13 @@ function makeCannon(){
   }
   const wheels=[];
   for(const s of [-1,1]){
-    const wheelRig=new THREE.Group();wheelRig.position.set(CANNON_PIVOT_X,CANNON_PIVOT_Y,s*1.10);root.add(wheelRig);wheels.push(wheelRig);
+    const wheelRig=new THREE.Group();wheelRig.position.set(-.28,.72,s*1.10);root.add(wheelRig);wheels.push(wheelRig);
     const wheel=mesh(new THREE.CylinderGeometry(.68,.68,.22,40),darkMetal);wheel.rotation.x=Math.PI/2;wheelRig.add(wheel);
     const hub=mesh(new THREE.CylinderGeometry(.19,.19,.25,24),gold,0,0,s*.035);hub.rotation.x=Math.PI/2;wheelRig.add(hub);
     for(let i=0;i<8;i++){const spoke=mesh(new THREE.BoxGeometry(.075,.47,.06),metal,0,0,s*.12);spoke.rotation.z=i*Math.PI/4;wheelRig.add(spoke);}
   }
-  const pivot=new THREE.Group();pivot.position.set(CANNON_PIVOT_X,CANNON_PIVOT_Y,0);root.add(pivot);
-  const barrel=new THREE.Group();barrel.position.set(CANNON_BARREL_X,CANNON_BARREL_Y,0);pivot.add(barrel);
+  const pivot=new THREE.Group();pivot.position.set(.03,1.25,0);root.add(pivot);
+  const barrel=new THREE.Group();pivot.add(barrel);
   const barrelMat=new THREE.MeshStandardMaterial({color:'#8295ab',roughness:.34,metalness:.68,side:THREE.DoubleSide});
   // Tubo chiuso: il corpo resta nascosto all'interno, mentre la testa sporge dalla bocca.
   const barrelMesh=mesh(new THREE.CylinderGeometry(.53,.73,3.325,48,1,true,0,Math.PI*2),barrelMat,.8425,0,0);barrelMesh.rotation.z=-Math.PI/2;barrel.add(barrelMesh);
@@ -853,7 +855,7 @@ export class WorldView {
       spring.rotation.z=data.used&&data.type==='spring'?springWave*.09:Math.sin(game.totalTime*3+i)*.025;
     }
   }
-  setPreview(){this.resetEnvironment();const a=.43,offset=cannonPilotOffset(a);this.cannon.position.x=-2.3;this.cannon.position.y=.14;this.cannon.userData.pivot.rotation.z=a;this.player.position.set(this.cannon.position.x+offset.x,.14+offset.y,this.cannon.position.z);orientPilot(this.player,a);this.player.scale.setScalar(.72);this.player.userData.head.position.y=.72;}
+  setPreview(){this.resetEnvironment();const a=.43;this.cannon.position.x=-2.3;this.cannon.position.y=.14;this.cannon.userData.pivot.rotation.z=a;this.player.position.set(this.cannon.position.x+.03+Math.cos(a)*CANNON_MUZZLE_OFFSET,.14+1.25+Math.sin(a)*CANNON_MUZZLE_OFFSET,this.cannon.position.z);orientPilot(this.player,a);this.player.scale.setScalar(.72);this.player.userData.head.position.y=.72;}
   update(game,dt,mode='game'){
     this.syncObjects(game,mode);
     const p=game.player;
@@ -905,8 +907,7 @@ export class WorldView {
       this.cannon.position.x=game.rearmFromCannonX+cannonTravel;this.cannon.position.y=.14+Math.sin(t*Math.PI)*.035;
       this.cannon.userData.pivot.rotation.z=targetAngle;
       for(const wheel of this.cannon.userData.wheels)wheel.rotation.z=-cannonTravel/.68;
-      const offset=cannonPilotOffset(targetAngle);
-      this.player.position.set(this.cannon.position.x+offset.x,this.cannon.position.y+offset.y,this.cannon.position.z);orientPilot(this.player,targetAngle);
+      this.player.position.set(this.cannon.position.x+.03+Math.cos(targetAngle)*CANNON_MUZZLE_OFFSET,this.cannon.position.y+1.25+Math.sin(targetAngle)*CANNON_MUZZLE_OFFSET,this.cannon.position.z);orientPilot(this.player,targetAngle);
       this.player.scale.setScalar(.72);
       const pose=this.player.userData;pose.head.position.y=.72;pose.head.rotation.set(0,0,0);
       pose.armPivots[0].position.z=.06;pose.armPivots[1].position.z=.06;
@@ -957,8 +958,7 @@ export class WorldView {
       this.foodProp.visible=eat&&phase<.92;
     }else{
       const a=game.angle*Math.PI/180;
-      const offset=cannonPilotOffset(a);
-      this.player.position.set(this.cannon.position.x+offset.x,.14+offset.y,this.cannon.position.z);
+      this.player.position.set(this.cannon.position.x+.03+Math.cos(a)*CANNON_MUZZLE_OFFSET,.14+1.25+Math.sin(a)*CANNON_MUZZLE_OFFSET,this.cannon.position.z);
       orientPilot(this.player,a);this.player.scale.setScalar(.72);
       this.player.userData.armPivots[0].position.z=.06;this.player.userData.armPivots[1].position.z=.06;
       this.player.userData.armPivots[0].scale.y=1;this.player.userData.armPivots[1].scale.y=1;
