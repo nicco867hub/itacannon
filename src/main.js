@@ -59,7 +59,7 @@ function showScreen(name){
 }
 async function startGame(){
   if(launching)return;
-  launching=true;audio.stopSpecialMusic();game.reset();world.resetEnvironment();screen='loading';updateTopButtons();
+  launching=true;audio.stopSpecialMusic();game.reset();world.resetEnvironment(true);screen='loading';updateTopButtons();
   queueAchievements(achievements.startRun());
   for(const el of Object.values(screens))el.classList.remove('visible');
   screens.loading.classList.add('visible');

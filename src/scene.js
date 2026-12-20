@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {makeDistantTerrain,makeVolcano,makeSkyDome} from './distant-landscape.js';
+import {seededRandom,makeFoliage,makeShrubField,placeShrubField} from './savanna-details.js';
 import { CREATORS, ZONES } from './creators.js';
 import { CANNON_MUZZLE_OFFSET, BURGER_BITE_PHASES } from './game.js';
 
@@ -67,26 +68,36 @@ function makePilotLeg(side,sole){
   return {hip,boot};
 }
 function makeAcacia(x,height,variant=0){
-  const tree=new THREE.Group();tree.position.x=x;
-  const trunkMat=mat(variant%2?'#70553a':'#80603d',.92),leafMats=['#788047','#687842','#85894c'].map(color=>mat(color,.94)),branchMat=mat('#76563a',.9);
-  const trunkHeight=height*.68;
-  tree.add(mesh(new THREE.CylinderGeometry(.2,.37,trunkHeight,9),trunkMat,0,trunkHeight/2,0));
-  const addBranch=(endX,endY,radius)=>{
-    const start=v(0,trunkHeight*.91,0),end=v(endX,endY,0),direction=end.clone().sub(start);
-    const branch=mesh(new THREE.CylinderGeometry(radius*.58,radius,direction.length(),8),branchMat);
-    branch.position.copy(start).add(end).multiplyScalar(.5);branch.quaternion.setFromUnitVectors(v(0,1,0),direction.normalize());tree.add(branch);
-  };
-  const canopyY=height*.91,canopyMat=leafMats[variant%leafMats.length];
-  addBranch(-3.45,canopyY-.12,.19);addBranch(3.45,canopyY-.12,.19);
-  addBranch(-1.9,canopyY+.08,.13);addBranch(1.9,canopyY+.08,.13);
-  const canopy=mesh(new THREE.SphereGeometry(1,24,14),canopyMat,0,canopyY,0);canopy.scale.set(4.4,.58,1.65);tree.add(canopy);
-  const clusters=[[-2.25,.31,1.12,.42],[-.85,.54,1.35,.49],[.9,.45,1.38,.46],[2.35,.27,1.05,.4],[0,-.08,1.48,.37]];
-  for(let i=0;i<clusters.length;i++){
-    const [cx,dy,sx,sy]=clusters[i],crown=mesh(new THREE.SphereGeometry(1,18,12),leafMats[(variant+i)%leafMats.length],cx*1.42,canopyY+dy*1.25,0);
-    crown.scale.set(sx*1.42,sy*1.25,(.98-(i%2)*.12)*1.4);tree.add(crown);
+  const tree=new THREE.Group(),random=seededRandom(variant+101);tree.position.x=x;
+  const bark=mat(variant%2?'#70553a':'#80603d',.94),branch=mat('#76563a',.94);
+  const palette=['#788047','#687842','#85894c','#939458'];
+  const trunkHeight=height*.68,canopyY=height*.91,lean=(random()-.5)*.45;
+  const foot=v(0,0,0),bend=v(lean,trunkHeight*.51,0),fork=v(lean*.65,trunkHeight*.94,0);
+  treeBranch(tree,foot,bend,.39,.27,bark);treeBranch(tree,bend,fork,.27,.19,bark);
+  for(let i=0;i<4;i++){
+    const a=i*Math.PI/2+variant*.4;
+    treeBranch(tree,v(0,.27,0),v(Math.cos(a)*.64,.015,Math.sin(a)*.5),.13,.045,bark);
   }
-  const highlight=mesh(new THREE.SphereGeometry(1,20,10),mat('#969659',.98),-.4,canopyY+.6,0);highlight.scale.set(2.72,.21,1.03);tree.add(highlight);
-  return tree;
+  for(const side of [-1,1]){
+    const joint=v(side*1.65,canopyY-.55,side*.12);
+    treeBranch(tree,fork,joint,.19,.12,branch);
+    for(const reach of [2.05,3.55]){
+      const tip=v(side*reach,canopyY-.04,side*(reach===2.05?-.62:.3));
+      treeBranch(tree,joint,tip,.11,.055,branch);
+    }
+  }
+  treeBranch(tree,fork,v(lean,canopyY+.08,-.65),.14,.06,branch);
+  const lobes=[[0,canopyY,0,3.7,.48,1.35,palette[variant%4]]];
+  for(let i=0;i<15;i++){
+    const a=i*Math.PI*2/15,r=.75+random()*.2;
+    lobes.push([Math.cos(a)*3.65*r,canopyY+(random()-.3)*.35,Math.sin(a)*1.25*r,
+      .83+random()*.55,.36+random()*.3,.56+random()*.35,palette[(variant+i)%4]]);
+  }
+  for(let i=0;i<5;i++){
+    lobes.push([(random()-.5)*4.8,canopyY+.38+random()*.18,(random()-.5)*1.3,
+      .85+random()*.55,.34+random()*.2,.65+random()*.32,palette[(variant+i+2)%4]]);
+  }
+  tree.add(makeFoliage(lobes,variant));return tree;
 }
 function treeBranch(root,start,end,baseRadius,tipRadius,material){
   const direction=end.clone().sub(start),branch=mesh(new THREE.CylinderGeometry(tipRadius,baseRadius,direction.length(),8),material);
@@ -95,18 +106,21 @@ function treeBranch(root,start,end,baseRadius,tipRadius,material){
 }
 function makeBaobab(x,height,variant){
   const tree=new THREE.Group();tree.position.x=x;
-  const bark=mat(variant%2?'#8a7050':'#927754',.98),leaves=mat(variant%2?'#727747':'#80834e',.97);
+  const bark=mat(variant%2?'#8a7050':'#927754',.98);
   const trunkHeight=height*.65,points=[[.92,0],[1.08,.07],[1.2,.23],[1.12,.45],[.82,.7],[.52,.9],[.42,1]];
   const trunkGeo=new THREE.LatheGeometry(points.map(([r,y])=>new THREE.Vector2(r*height/8,y*trunkHeight)),18);
   const trunk=mesh(trunkGeo,bark);tree.add(trunk);
+  const crowns=[];
   for(let i=0;i<5;i++){
     const a=i*Math.PI*2/5+variant*.4,dx=Math.cos(a),dz=Math.sin(a)*.56;
     const start=v(dx*.16,trunkHeight*.79,dz*.16),joint=v(dx*1.55,trunkHeight+height*.09,dz*1.55);
     const tip=v(dx*(2.35+(i%2)*.35),height*(.88+(i%3)*.035),dz*2.35);
     treeBranch(tree,start,joint,.24,.14,bark);treeBranch(tree,joint,tip,.14,.065,bark);
-    const crown=mesh(new THREE.SphereGeometry(1,14,9),leaves,tip.x,tip.y,tip.z);
-    crown.scale.set(1.25+(i%2)*.28,.49+(i%3)*.08,1.03);tree.add(crown);
+    const shades=['#727747','#80834e','#909057'];
+    crowns.push([tip.x,tip.y,tip.z,1.22,.47,.95,shades[(i+variant)%3]]);
+    crowns.push([tip.x+dx*.53,tip.y+.22,tip.z+dz*.4,.79,.38,.68,shades[(i+1+variant)%3]]);
   }
+  tree.add(makeFoliage(crowns,variant+51));
   return tree;
 }
 function makeYoungAcacia(x,height,variant){
@@ -143,13 +157,9 @@ function makeSavannaBackdrop(x,variant=0){
   const sapling=makeYoungAcacia(variant%2?-15:15,3.8+(variant%3)*.55,variant);
   sapling.position.y=-.14;sapling.position.z=1;root.add(sapling);
   root.add(treeContactShadow(mainX,-2,.85,.53),treeContactShadow(farTree.position.x,-7,1.35,.8),treeContactShadow(sapling.position.x,1,.48,.34));
-  const bushMat=mat(variant%2?'#747643':'#85814a',.96),dryGrass=mat('#a89055',.98);
-  for(let i=0;i<4;i++){
-    const bx=-24+i*15+(variant%3)*2,bush=mesh(new THREE.SphereGeometry(1,12,8),bushMat,bx,.72,-5);bush.scale.set(2.1,.9,1.05);bush.castShadow=false;root.add(bush);
-    for(let blade=0;blade<3;blade++){
-      const tuft=mesh(new THREE.ConeGeometry(.15,.75,5),dryGrass,bx-1.2+blade*1.1,.42,-3.9);tuft.rotation.z=(blade-1)*.2;tuft.castShadow=false;root.add(tuft);
-    }
-  }
+  const shrubs=makeShrubField();root.add(shrubs);
+  root.userData.shrubField=shrubs;
+  root.userData.treePositions=[[mainX,-2],[farTree.position.x,-7],[sapling.position.x,1]];
   return root;
 }
 function makeGroundItem(type){
@@ -500,6 +510,7 @@ export class WorldView {
     this.world=new THREE.Group();this.scene.add(this.world);
     this.skyDome=makeSkyDome();this.camera.add(this.skyDome);
     this.hitEffects=[];this.particles=[];this.itemViews=[];this.reduced=false;this.discoSky=new THREE.Color();this.discoFog=new THREE.Color();this.discoGround=new THREE.Color();this.discoVisualFade=0;this.discoResetTimer=0;
+    this.shrubSeed=0;
     this.setupLights();this.setupLandscape();this.cannon=makeCannon();this.world.add(this.cannon);
     this.player=createPlayer();this.world.add(this.player);
     this.foodProp=makeGroundItem('burger');this.foodProp.children[0].visible=false;this.foodProp.visible=false;this.player.add(this.foodProp);
@@ -538,7 +549,8 @@ export class WorldView {
     const dashMat=mat('#f3d9a5',.86,0,{transparent:true,opacity:.2});
     for(let i=0;i<130;i++){const dash=mesh(new THREE.BoxGeometry(4,.025,.04),dashMat,-640+i*10,.185,0);dash.castShadow=false;this.world.add(dash);this.floorLines.push(dash);}
   }
-  resetEnvironment(){
+  resetEnvironment(newRun=false){
+    if(newRun)this.shrubSeed=(Math.random()*0x7fffffff)|0;
     this.camera.position.x=8;this.camera.position.y=6.2;this.camera.lookAt(8,6.2,0);
     this.backdropCenter=null;this.syncBackdrop(8);
   }
@@ -555,6 +567,7 @@ export class WorldView {
       const piece=this.environmentPieces[((i%count)+count)%count];
       piece.position.x=12+i*spacing+(noise(i)-.5)*12;
       piece.scale.setScalar(.94+noise(i+7919)*.12);
+      placeShrubField(piece.userData.shrubField,i^this.shrubSeed,piece.userData.treePositions);
     }
   }
   resize(){
