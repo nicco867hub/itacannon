@@ -13,7 +13,7 @@
     "test:build": "node tests/check-build.mjs"
   },
   "dependencies": {
-    "three": "0.180.0"
+    "three": "0.188.0"
   },
   "devDependencies": {
     "vite": "7.3.8"
